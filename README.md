@@ -1,40 +1,48 @@
 # FamilyWallAlexa
 
-Skill Alexa (it-IT) che aggiunge articoli alla lista della spesa di FamilyWall.
-Gira su AWS Lambda `FamilyWallAlexa` (Python 3.12, regione `eu-north-1`).
+Alexa skill (it-IT) that adds items to the FamilyWall shopping list.
+It runs on the AWS Lambda `FamilyWallAlexa` (Python 3.12, region `eu-north-1`).
+
+FamilyWall has no public API: the skill uses the web app's private calls,
+so it may break if FamilyWall changes them.
 
 ## Deploy
 
-Ogni push su `main` carica il codice sulla Lambda tramite GitHub Actions
-(`.github/workflows/deploy.yml`). Le credenziali AWS sono nei secret del
-repository `AWS_ACCESS_KEY_ID` e `AWS_SECRET_ACCESS_KEY`, e appartengono all'utente
-IAM `github-deploy-familywall`, che può solo aggiornare il codice di questa Lambda.
+Every push to `main` uploads the code to the Lambda through GitHub Actions
+(`.github/workflows/deploy.yml`). The AWS credentials are the repository secrets
+`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, which belong to the IAM user
+`github-deploy-familywall`. That user can only update this Lambda's code.
 
-## Variabili d'ambiente (sulla Lambda, non nel codice)
+## Environment variables (set on the Lambda, never in the code)
 
-| Variabile | A cosa serve |
+| Variable | Purpose |
 |---|---|
-| `FW_EMAIL`, `FW_PASSWORD` | credenziali FamilyWall |
-| `FW_LIST_ID` | ID della lista; se manca la cerca per nome o tipo |
-| `FW_LIST_NAME` | nome della lista, usato anche nella risposta di Alexa |
-| `FW_SPLIT_AND` | `true`: "latte e pane" diventa due articoli |
-| `ALEXA_SKILL_ID` | accetta solo richieste da questa skill |
-| `ALEXA_USER_IDS` | accetta solo questi utenti Alexa (separati da virgola) |
+| `FW_EMAIL`, `FW_PASSWORD` | FamilyWall credentials |
+| `FW_LIST_ID` | target list ID; if missing, the list is looked up by name or type |
+| `FW_LIST_NAME` | list name, also used in Alexa's reply |
+| `FW_SPLIT_AND` | `true`: "latte e pane" becomes two items |
+| `ALEXA_SKILL_ID` | accept requests from this skill only |
+| `ALEXA_USER_IDS` | accept requests from these Alexa users only (comma separated) |
 
-## Prova in locale
+## Local testing
 
-Prima copia le variabili della Lambda in `.env` (escluso da git, contiene la password):
+First copy the Lambda's variables into `.env` (gitignored, it contains the password):
 
 ```
 python scripts/pull_env.py
 ```
 
-Poi:
+Then:
 
 ```
 python lambda_function.py list
 python lambda_function.py add "latte, pane e uova"
 ```
 
-`lambda_function.py` legge `.env` solo quando lo lanci da terminale, mai sulla Lambda.
-Attenzione: `add` aggiunge davvero gli articoli alla lista di FamilyWall.
+`lambda_function.py` reads `.env` only when run from a terminal, never on the Lambda.
+Note: `add` really adds the items to the FamilyWall list.
+
+## Conventions
+
+Everything in this repository (code, comments, docs, commit messages) is in English.
+The only exception is what Alexa says to the user, which is Italian because the skill is it-IT.

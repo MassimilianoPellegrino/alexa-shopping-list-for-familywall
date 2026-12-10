@@ -1,15 +1,15 @@
-name: Deploy su AWS Lambda
+name: Deploy to AWS Lambda
 
-# A ogni push su main il codice viene caricato sulla Lambda FamilyWallAlexa.
-# Si puo' anche lanciare a mano dalla scheda Actions di GitHub.
+# On every push to main the code is uploaded to the FamilyWallAlexa Lambda.
+# It can also be started by hand from the repository's Actions tab.
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
-# Le credenziali AWS sono nei secret del repository (AWS_ACCESS_KEY_ID,
-# AWS_SECRET_ACCESS_KEY) e appartengono all'utente IAM github-deploy-familywall,
-# che puo' solo aggiornare il codice di questa Lambda.
+# AWS credentials are repository secrets (AWS_ACCESS_KEY_ID,
+# AWS_SECRET_ACCESS_KEY) of the IAM user github-deploy-familywall,
+# which can only update this Lambda's code.
 permissions:
   contents: read
 
@@ -31,10 +31,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Controllo sintassi
+      - name: Syntax check
         run: python -m py_compile lambda_function.py
 
-      - name: Crea lo zip
+      - name: Build the zip
         run: |
           mkdir build
           if [ -f requirements.txt ]; then
@@ -49,11 +49,11 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Carica il codice sulla Lambda
+      - name: Upload the code to the Lambda
         run: |
           aws lambda update-function-code \
             --function-name "$FUNCTION_NAME" \
             --zip-file fileb://function.zip \
-            --query '{Versione:Version,Modificata:LastModified,Hash:CodeSha256}'
+            --query '{Version:Version,LastModified:LastModified,CodeSha256:CodeSha256}'
           aws lambda wait function-updated --function-name "$FUNCTION_NAME"
-          echo "Deploy completato."
+          echo "Deploy completed."

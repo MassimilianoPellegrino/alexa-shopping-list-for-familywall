@@ -1,10 +1,10 @@
-"""Copia le variabili d'ambiente della Lambda in .env, per le prove in locale.
+"""Copy the Lambda's environment variables into .env, for local testing.
 
-Uso (dalla cartella del progetto):
+Usage (from the project folder):
     python scripts/pull_env.py
 
-Il file .env contiene anche la password di FamilyWall: e' escluso da git
-(.gitignore) e non va condiviso. Serve l'AWS CLI configurata.
+.env also contains the FamilyWall password: it is excluded from git
+(.gitignore) and must not be shared. Requires a configured AWS CLI.
 """
 
 import json
@@ -19,18 +19,18 @@ REGION = "eu-north-1"
 
 
 def find_aws():
-    """Cerca l'AWS CLI nel PATH e, su Windows, nelle cartelle d'installazione.
+    """Look for the AWS CLI on PATH and, on Windows, in its install folders.
 
-    Un terminale aperto prima di installare la CLI (o quello di un editor)
-    puo' avere un PATH vecchio in cui 'aws' non c'e'.
+    A terminal opened before the CLI was installed (or an editor's terminal)
+    may have a stale PATH without 'aws'.
     """
     found = shutil.which("aws")
     if found:
         return found
     candidates = []
-    if os.environ.get("LOCALAPPDATA"):  # installazione "solo per l'utente"
+    if os.environ.get("LOCALAPPDATA"):  # per-user install
         candidates.append(pathlib.Path(os.environ["LOCALAPPDATA"], "Programs", "Amazon", "AWSCLIV2", "aws.exe"))
-    if os.environ.get("ProgramFiles"):  # installazione per tutto il PC
+    if os.environ.get("ProgramFiles"):  # machine-wide install
         candidates.append(pathlib.Path(os.environ["ProgramFiles"], "Amazon", "AWSCLIV2", "aws.exe"))
     for candidate in candidates:
         if candidate.exists():
@@ -40,7 +40,7 @@ def find_aws():
 
 aws = find_aws()
 if not aws:
-    sys.exit("Comando 'aws' non trovato: installa l'AWS CLI o riapri il terminale.")
+    sys.exit("'aws' command not found: install the AWS CLI or reopen the terminal.")
 
 root = pathlib.Path(__file__).resolve().parent.parent
 cmd = [
@@ -52,11 +52,11 @@ cmd = [
 ]
 proc = subprocess.run(cmd, capture_output=True, text=True)
 if proc.returncode != 0:
-    sys.exit("Errore dall'AWS CLI:\n" + proc.stderr.strip())
+    sys.exit("AWS CLI error:\n" + proc.stderr.strip())
 
 variables = json.loads(proc.stdout or "null") or {}
-lines = ["# Copiato dalla Lambda %s con scripts/pull_env.py. Non va su git.\n" % FUNCTION_NAME]
+lines = ["# Copied from Lambda %s by scripts/pull_env.py. Do not commit.\n" % FUNCTION_NAME]
 lines += ["%s=%s\n" % (k, v) for k, v in sorted(variables.items())]
 (root / ".env").write_text("".join(lines), encoding="utf-8")
 
-print("Scritte %d variabili in .env: %s" % (len(variables), ", ".join(sorted(variables))))
+print("Wrote %d variables to .env: %s" % (len(variables), ", ".join(sorted(variables))))
