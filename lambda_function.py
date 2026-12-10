@@ -217,7 +217,7 @@ def resolve_list():
 
     if configured_id:
         _state["list_id"] = configured_id
-        _state["list_name"] = _cfg("FW_LIST_NAME", "Spesa settimanale")
+        _state["list_name"] = _cfg("FW_LIST_NAME", "della spesa")
         return _state["list_id"], _state["list_name"]
 
     lists = get_lists()
@@ -321,12 +321,17 @@ def _authorized(event):
     app_id = event.get("session", {}).get("application", {}).get("applicationId") \
         or event.get("context", {}).get("System", {}).get("application", {}).get("applicationId")
     if skill_id and app_id != skill_id:
+        log.warning("richiesta rifiutata: skill %s non ammessa", app_id)
         return False
+    uid = event.get("session", {}).get("user", {}).get("userId") \
+        or event.get("context", {}).get("System", {}).get("user", {}).get("userId")
     allowed = {u.strip() for u in _cfg("ALEXA_USER_IDS").split(",") if u.strip()}
-    if allowed:
-        uid = event.get("session", {}).get("user", {}).get("userId") \
-            or event.get("context", {}).get("System", {}).get("user", {}).get("userId")
-        return uid in allowed
+    if allowed and uid not in allowed:
+        log.warning("richiesta rifiutata: utente Alexa non ammesso: %s", uid)
+        return False
+    if not allowed:
+        # Serve per trovare il proprio userId da mettere in ALEXA_USER_IDS.
+        log.info("ALEXA_USER_IDS non impostata; userId della richiesta: %s", uid)
     return True
 
 
