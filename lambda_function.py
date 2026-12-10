@@ -22,11 +22,13 @@ Uso da riga di comando, per provare senza Alexa:
   python lambda_function.py add "latte, pane e uova"
 """
 
+import http.cookiejar
 import json
 import logging
 import os
 import re
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -58,11 +60,31 @@ class AuthFailed(FamilyWallError):
 
 
 # La Lambda "calda" riusa questi valori tra una invocazione e l'altra.
-_state = {"jsessionid": None, "token": None, "list_id": None, "list_name": None}
+_state = {"token": None, "list_id": None, "list_name": None}
+
+# Tutti i cookie della sessione FamilyWall, non solo JSESSIONID: il server sta
+# dietro un load balancer AWS che usa AWSALB/AWSALBCORS per mandare ogni
+# richiesta allo stesso nodo del login. Senza questi cookie la richiesta puo'
+# finire su un altro nodo, che non conosce la sessione e risponde
+# "not allowed by ruleset NOAUTHENT".
+_jar = http.cookiejar.CookieJar()
+_opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(_jar))
+
+
+def _reset_session():
+    _jar.clear()
+    _state["token"] = None
+
+
+def _has_cookie(name):
+    return any(c.name == name for c in _jar)
 
 
 def _post(endpoint, fields, authed=True):
-    """POST form-urlencoded. Ritorna (corpo, lista di header Set-Cookie)."""
+    """POST form-urlencoded. Ritorna il corpo della risposta.
+
+    I cookie (JSESSIONID, AWSALB, ...) li gestisce _opener tramite _jar.
+    """
     form = dict(fields)
     form["partnerScope"] = "Family"
     headers = {
@@ -70,9 +92,8 @@ def _post(endpoint, fields, authed=True):
         "User-Agent": "FamilyWallAlexa/1.0"
     }
     if authed:
-        if not _state["jsessionid"]:
+        if not _state["token"] or not _has_cookie("JSESSIONID"):
             raise SessionExpired("nessuna sessione")
-        headers["Cookie"] = "JSESSIONID=" + _state["jsessionid"]
         headers["tokencsrf"] = _state["token"]
     req = urllib.request.Request(
         "%s/api/%s" % (BASE_URL, endpoint),
@@ -81,9 +102,8 @@ def _post(endpoint, fields, authed=True):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+        with _opener.open(req, timeout=TIMEOUT) as resp:
             body = resp.read().decode("utf-8", "replace")
-            cookies = resp.headers.get_all("Set-Cookie") or []
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", "replace")
 
@@ -98,7 +118,7 @@ def _post(endpoint, fields, authed=True):
         raise FamilyWallError(
             "errore di rete su %s: %s" % (endpoint, exc)
         ) from exc
-    return body, cookies
+    return body
 
 
 def _unwrap(body, endpoint):
@@ -135,7 +155,9 @@ def _login():
     email, password = _cfg("FW_EMAIL"), _cfg("FW_PASSWORD")
     if not email or not password:
         raise AuthFailed("FW_EMAIL / FW_PASSWORD non impostate")
-    body, cookies = _post(
+    # Si parte da zero: nuovi cookie di sessione e di bilanciamento.
+    _reset_session()
+    body = _post(
         "log2in",
         {
             "transactional": "true",
@@ -152,29 +174,25 @@ def _login():
         raise AuthFailed(str(exc)) from exc
 
     token = result.get("tokenCsrf") if isinstance(result, dict) else None
-    jsid = None
-    for c in cookies:
-        m = re.match(r"JSESSIONID=([^;]+)", c)
-        if m:
-            jsid = m.group(1)
-    if not token or not jsid:
+    if not token or not _has_cookie("JSESSIONID"):
         raise AuthFailed("login senza token o JSESSIONID")
-    _state["jsessionid"], _state["token"] = jsid, token
+    if not _has_cookie("AWSALB"):
+        log.warning("login senza cookie AWSALB: il bilanciamento potrebbe non funzionare")
+    _state["token"] = token
 
 
 def _call(endpoint, fields=None):
-    if not _state["jsessionid"]:
+    if not _state["token"]:
         _login()
 
     for attempt in (1, 2):
         try:
-            body, _ = _post(endpoint, fields or {})
+            body = _post(endpoint, fields or {})
             # Importante: anche _unwrap deve stare dentro il try
             return _unwrap(body, endpoint)
 
         except SessionExpired:
-            _state["jsessionid"] = None
-            _state["token"] = None
+            _reset_session()
 
             if attempt == 2:
                 raise
@@ -337,8 +355,7 @@ def lambda_handler(event, context=None):
         return _reply("Questa skill non e' autorizzata.")
 
     # Non riutilizzare sessioni FamilyWall tra invocazioni Alexa
-    _state["jsessionid"] = None
-    _state["token"] = None
+    _reset_session()
 
     req = event.get("request", {})
     rtype = req.get("type")
