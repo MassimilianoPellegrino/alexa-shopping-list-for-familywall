@@ -6,7 +6,8 @@ Gira su AWS Lambda `FamilyWallAlexa` (Python 3.12, regione `eu-north-1`).
 ## Deploy
 
 Ogni push su `main` carica il codice sulla Lambda tramite GitHub Actions
-(`.github/workflows/deploy.yml`). Le credenziali AWS arrivano via OIDC dal ruolo
+(`.github/workflows/deploy.yml`). Le credenziali AWS sono nei secret del
+repository `AWS_ACCESS_KEY_ID` e `AWS_SECRET_ACCESS_KEY`, e appartengono all'utente
 IAM `github-deploy-familywall`, che può solo aggiornare il codice di questa Lambda.
 
 ## Variabili d'ambiente (sulla Lambda, non nel codice)

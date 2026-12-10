@@ -7,10 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# id-token: write serve per ottenere le credenziali AWS tramite OIDC,
-# senza chiavi salvate su GitHub.
+# Le credenziali AWS sono nei secret del repository (AWS_ACCESS_KEY_ID,
+# AWS_SECRET_ACCESS_KEY) e appartengono all'utente IAM github-deploy-familywall,
+# che puo' solo aggiornare il codice di questa Lambda.
 permissions:
-  id-token: write
   contents: read
 
 concurrency:
@@ -20,7 +20,6 @@ concurrency:
 env:
   AWS_REGION: eu-north-1
   FUNCTION_NAME: FamilyWallAlexa
-  ROLE_ARN: arn:aws:iam::123456789012:role/github-deploy-familywall
 
 jobs:
   deploy:
@@ -46,7 +45,8 @@ jobs:
 
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ env.ROLE_ARN }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Carica il codice sulla Lambda
