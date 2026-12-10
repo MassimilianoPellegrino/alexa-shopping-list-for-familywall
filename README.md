@@ -23,9 +23,18 @@ IAM `github-deploy-familywall`, che può solo aggiornare il codice di questa Lam
 
 ## Prova in locale
 
+Prima copia le variabili della Lambda in `.env` (escluso da git, contiene la password):
+
+```
+python scripts/pull_env.py
+```
+
+Poi:
+
 ```
 python lambda_function.py list
 python lambda_function.py add "latte, pane e uova"
 ```
 
-Servono `FW_EMAIL` e `FW_PASSWORD` impostate nell'ambiente del terminale.
+`lambda_function.py` legge `.env` solo quando lo lanci da terminale, mai sulla Lambda.
+Attenzione: `add` aggiunge davvero gli articoli alla lista di FamilyWall.

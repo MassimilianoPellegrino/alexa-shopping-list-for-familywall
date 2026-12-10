@@ -35,6 +35,27 @@ import urllib.request
 log = logging.getLogger()
 log.setLevel(logging.INFO)
 
+
+def _load_dotenv(path):
+    """Solo per le prove in locale: legge KEY=valore da .env (vedi scripts/pull_env.py).
+
+    Le variabili gia' presenti nell'ambiente hanno la precedenza.
+    """
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                os.environ.setdefault(key.strip(), value.strip())
+    except FileNotFoundError:
+        pass
+
+
+if __name__ == "__main__":
+    _load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+
 BASE_URL = os.environ.get("FW_BASE_URL", "https://api.familywall.com").rstrip("/")
 TIMEOUT = 3  # Alexa concede ~8 secondi in totale
 
