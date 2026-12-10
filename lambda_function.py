@@ -1,0 +1,379 @@
+"""Skill Alexa (it-IT) per aggiungere articoli alla lista della spesa di FamilyWall.
+
+Nessuna dipendenza esterna: solo libreria standard, quindi basta caricare
+questo file su AWS Lambda (Python 3.12, handler: lambda_function.lambda_handler).
+
+ATTENZIONE: FamilyWall non ha un'API pubblica. Questo codice usa le chiamate
+private dell'app web (protocollo ricostruito dalla community, vedi
+github.com/ryanhunt/familywall-api). Puo' smettere di funzionare in qualsiasi
+momento se FamilyWall cambia qualcosa.
+
+Variabili d'ambiente:
+  FW_EMAIL, FW_PASSWORD   credenziali FamilyWall (obbligatorie)
+  FW_LIST_NAME            nome esatto della lista (opzionale; default: la prima
+                          lista di tipo "spesa")
+  ALEXA_SKILL_ID          amzn1.ask.skill.... (consigliata: rifiuta altre skill)
+  ALEXA_USER_IDS          userId Alexa ammessi, separati da virgola (opzionale)
+  FW_SPLIT_AND            "true" (default): "latte e pane" -> due articoli
+  FW_BASE_URL             default https://api.familywall.com
+
+Uso da riga di comando, per provare senza Alexa:
+  python lambda_function.py list
+  python lambda_function.py add "latte, pane e uova"
+"""
+
+import json
+import logging
+import os
+import re
+import sys
+import urllib.parse
+import urllib.request
+
+log = logging.getLogger()
+log.setLevel(logging.INFO)
+
+BASE_URL = os.environ.get("FW_BASE_URL", "https://api.familywall.com").rstrip("/")
+TIMEOUT = 3  # Alexa concede ~8 secondi in totale
+
+
+def _cfg(name, default=""):
+    return os.environ.get(name, default)
+
+
+# --------------------------------------------------------------------------
+# Client FamilyWall
+# --------------------------------------------------------------------------
+
+class FamilyWallError(Exception):
+    pass
+
+
+class SessionExpired(FamilyWallError):
+    pass
+
+
+class AuthFailed(FamilyWallError):
+    pass
+
+
+# La Lambda "calda" riusa questi valori tra una invocazione e l'altra.
+_state = {"jsessionid": None, "token": None, "list_id": None, "list_name": None}
+
+
+def _post(endpoint, fields, authed=True):
+    """POST form-urlencoded. Ritorna (corpo, lista di header Set-Cookie)."""
+    form = dict(fields)
+    form["partnerScope"] = "Family"
+    headers = {
+        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+        "User-Agent": "FamilyWallAlexa/1.0"
+    }
+    if authed:
+        if not _state["jsessionid"]:
+            raise SessionExpired("nessuna sessione")
+        headers["Cookie"] = "JSESSIONID=" + _state["jsessionid"]
+        headers["tokencsrf"] = _state["token"]
+    req = urllib.request.Request(
+        "%s/api/%s" % (BASE_URL, endpoint),
+        data=urllib.parse.urlencode(form).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+            body = resp.read().decode("utf-8", "replace")
+            cookies = resp.headers.get_all("Set-Cookie") or []
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", "replace")
+
+        log.error("HTTP STATUS: %s", exc.code)
+        log.error("HTTP BODY: %s", body[:3000])
+
+        raise FamilyWallError(
+            "HTTP %s su %s: %s" % (exc.code, endpoint, body[:1000])
+        ) from exc
+
+    except OSError as exc:
+        raise FamilyWallError(
+            "errore di rete su %s: %s" % (endpoint, exc)
+        ) from exc
+    return body, cookies
+
+
+def _unwrap(body, endpoint):
+    """Estrae a00.r.r. HTTP 200 non basta: gli errori stanno nel JSON."""
+    if body.lstrip().startswith("<"):
+        raise SessionExpired("risposta HTML su %s" % endpoint)
+    try:
+        data = json.loads(body)
+    except ValueError as exc:
+        raise FamilyWallError("JSON non valido su %s" % endpoint) from exc
+    a00 = data.get("a00") if isinstance(data, dict) else None
+    if not isinstance(a00, dict):
+        raise FamilyWallError("risposta inattesa su %s" % endpoint)
+
+    for kind in ("un", "ex"):
+        if kind in a00:
+            inner = a00[kind]
+            if isinstance(inner, dict) and isinstance(inner.get(kind), dict):
+                inner = inner[kind]
+            msg = inner.get("message", "") if isinstance(inner, dict) else str(inner)
+            code = str(inner.get("FiZClassId", "")) if isinstance(inner, dict) else ""
+            # 501 = sessione assente/scaduta (o token CSRF mancante)
+            if kind == "un" and code == "501":
+                raise SessionExpired(msg)
+            raise FamilyWallError("%s rifiutata (%s/%s): %s" % (endpoint, kind, code, msg))
+
+    r = a00.get("r")
+    if not isinstance(r, dict) or "r" not in r:
+        raise FamilyWallError("risultato mancante su %s" % endpoint)
+    return r["r"]
+
+
+def _login():
+    email, password = _cfg("FW_EMAIL"), _cfg("FW_PASSWORD")
+    if not email or not password:
+        raise AuthFailed("FW_EMAIL / FW_PASSWORD non impostate")
+    body, cookies = _post(
+        "log2in",
+        {
+            "transactional": "true",
+            "a00identifier": email,
+            "a00password": password,
+            "a00generateAutologinToken": "true",
+            "a01call": "log2get",
+        },
+        authed=False,
+    )
+    try:
+        result = _unwrap(body, "log2in")
+    except FamilyWallError as exc:
+        raise AuthFailed(str(exc)) from exc
+
+    token = result.get("tokenCsrf") if isinstance(result, dict) else None
+    jsid = None
+    for c in cookies:
+        m = re.match(r"JSESSIONID=([^;]+)", c)
+        if m:
+            jsid = m.group(1)
+    if not token or not jsid:
+        raise AuthFailed("login senza token o JSESSIONID")
+    _state["jsessionid"], _state["token"] = jsid, token
+
+
+def _call(endpoint, fields=None):
+    if not _state["jsessionid"]:
+        _login()
+
+    for attempt in (1, 2):
+        try:
+            body, _ = _post(endpoint, fields or {})
+            # Importante: anche _unwrap deve stare dentro il try
+            return _unwrap(body, endpoint)
+
+        except SessionExpired:
+            _state["jsessionid"] = None
+            _state["token"] = None
+
+            if attempt == 2:
+                raise
+
+            print(f"Sessione FamilyWall scaduta su {endpoint}: nuovo login")
+            _login()
+
+
+def get_lists():
+    result = _call("taskgettasklists", {})
+    return result if isinstance(result, list) else []
+
+
+def resolve_list():
+    """Ritorna (metaId, nome) della lista di destinazione."""
+
+    if _state["list_id"]:
+        return _state["list_id"], _state["list_name"]
+
+    # Se l'ID è configurato, non serve interrogare le liste.
+    configured_id = _cfg("FW_LIST_ID").strip()
+
+    if configured_id:
+        _state["list_id"] = configured_id
+        _state["list_name"] = _cfg("FW_LIST_NAME", "Spesa settimanale")
+        return _state["list_id"], _state["list_name"]
+
+    lists = get_lists()
+    wanted = _cfg("FW_LIST_NAME").strip().lower()
+
+    if wanted:
+        chosen = next(
+            (l for l in lists
+             if str(l.get("name", "")).strip().lower() == wanted),
+            None
+        )
+        if not chosen:
+            raise FamilyWallError("lista '%s' non trovata" % wanted)
+    else:
+        chosen = next(
+            (l for l in lists
+             if l.get("taskListType") == "SHOPPING_LIST"),
+            None
+        )
+        if not chosen:
+            raise FamilyWallError("nessuna lista della spesa trovata")
+
+    _state["list_id"] = chosen["metaId"]
+    _state["list_name"] = chosen.get("name", "la lista")
+
+    return _state["list_id"], _state["list_name"]
+
+
+def add_items(items):
+    """Aggiunge gli articoli uno per uno. Ritorna (aggiunti, nome_lista).
+
+    Se uno fallisce, l'eccezione porta con se' quelli gia' aggiunti (e.added).
+    """
+    list_id, list_name = resolve_list()
+    added = []
+    for text in items:
+        try:
+            # Stessi campi del quick-add dell'app web (verificati su account reale)
+            _call("taskcreate2", {
+                "taskListId": list_id,
+                "text": text,
+                "taskCategoryId": "",
+                "dueDate": "$empty",
+                "picture": "$empty",
+                "assignee": "$empty",
+            })
+        except FamilyWallError as exc:
+            exc.added = added
+            raise
+        added.append(text)
+    return added, list_name
+
+
+# --------------------------------------------------------------------------
+# Parsing del parlato
+# --------------------------------------------------------------------------
+
+_TRAILING = re.compile(
+    r"\s+(?:alla|nella|sulla|in)\s+(?:mia\s+)?(?:lista(?:\s+della\s+spesa)?|spesa)\s*$",
+    re.IGNORECASE,
+)
+
+
+def parse_items(raw):
+    raw = _TRAILING.sub("", (raw or "").strip())
+    if _cfg("FW_SPLIT_AND", "true").lower() == "true":
+        parts = re.split(r"\s*,\s*|\s+e\s+", raw)
+    else:
+        parts = re.split(r"\s*,\s*", raw)
+    items, seen = [], set()
+    for p in parts:
+        p = p.strip(" .")
+        if p and p.lower() not in seen:
+            seen.add(p.lower())
+            items.append(p[0].upper() + p[1:])
+    return items
+
+
+def _join(items):
+    if len(items) <= 1:
+        return "".join(items)
+    return ", ".join(items[:-1]) + " e " + items[-1]
+
+
+# --------------------------------------------------------------------------
+# Handler Alexa (JSON grezzo, nessun SDK)
+# --------------------------------------------------------------------------
+
+def _reply(text, end=True, reprompt=None):
+    r = {"version": "1.0", "response": {
+        "outputSpeech": {"type": "PlainText", "text": text},
+        "shouldEndSession": end,
+    }}
+    if reprompt:
+        r["response"]["reprompt"] = {"outputSpeech": {"type": "PlainText", "text": reprompt}}
+    return r
+
+
+def _authorized(event):
+    skill_id = _cfg("ALEXA_SKILL_ID")
+    app_id = event.get("session", {}).get("application", {}).get("applicationId") \
+        or event.get("context", {}).get("System", {}).get("application", {}).get("applicationId")
+    if skill_id and app_id != skill_id:
+        return False
+    allowed = {u.strip() for u in _cfg("ALEXA_USER_IDS").split(",") if u.strip()}
+    if allowed:
+        uid = event.get("session", {}).get("user", {}).get("userId") \
+            or event.get("context", {}).get("System", {}).get("user", {}).get("userId")
+        return uid in allowed
+    return True
+
+
+def _handle_add(intent):
+    slot = (intent.get("slots") or {}).get("item") or {}
+    items = parse_items(slot.get("value"))
+    if not items:
+        return _reply("Non ho capito cosa aggiungere. Prova a dire: aggiungi latte.",
+                      end=False, reprompt="Cosa vuoi aggiungere?")
+    try:
+        added, list_name = add_items(items)
+    except AuthFailed:
+        log.exception("login fallito")
+        return _reply("Non riesco ad accedere a Family Wall. Controlla email e password della skill.")
+    except FamilyWallError as exc:
+        log.exception("errore FamilyWall")
+        done = getattr(exc, "added", [])
+        if done:
+            return _reply("Ho aggiunto solo %s, poi Family Wall ha dato errore." % _join(done))
+        return _reply("Non sono riuscito ad aggiungere %s. Riprova tra poco." % _join(items))
+    return _reply("Ho aggiunto %s alla lista %s." % (_join(added), list_name))
+
+
+def lambda_handler(event, context=None):
+    if not _authorized(event):
+        return _reply("Questa skill non e' autorizzata.")
+
+    # Non riutilizzare sessioni FamilyWall tra invocazioni Alexa
+    _state["jsessionid"] = None
+    _state["token"] = None
+
+    req = event.get("request", {})
+    rtype = req.get("type")
+
+    if rtype == "LaunchRequest":
+        return _reply("Dimmi cosa aggiungere alla lista, per esempio: aggiungi latte.",
+                      end=False, reprompt="Cosa vuoi aggiungere?")
+    if rtype == "IntentRequest":
+        intent = req.get("intent", {})
+        name = intent.get("name")
+        if name == "AddItemIntent":
+            return _handle_add(intent)
+        if name == "AMAZON.HelpIntent":
+            return _reply("Puoi dire: aggiungi latte e pane. Aggiungo gli articoli alla tua lista di Family Wall.",
+                          end=False, reprompt="Cosa vuoi aggiungere?")
+        if name in ("AMAZON.CancelIntent", "AMAZON.StopIntent", "AMAZON.NavigateHomeIntent"):
+            return _reply("Ok, a presto.")
+        return _reply("Non ho capito. Prova a dire: aggiungi latte.", end=False,
+                      reprompt="Cosa vuoi aggiungere?")
+    return {"version": "1.0", "response": {}}  # SessionEndedRequest ecc.
+
+
+# --------------------------------------------------------------------------
+# Prova da terminale
+# --------------------------------------------------------------------------
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "list":
+        for l in get_lists():
+            print("%-14s %-30s %s" % (l.get("taskListType"), l.get("name"), l.get("metaId")))
+    elif cmd == "add" and len(sys.argv) > 2:
+        items = parse_items(sys.argv[2])
+        print("Articoli:", items)
+        added, name = add_items(items)
+        print("Aggiunti a '%s': %s" % (name, added))
+    else:
+        print(__doc__)
