@@ -111,10 +111,12 @@ with the pycodestyle, pyflakes, import-order, bugbear, pyupgrade and bandit rule
 ## CI/CD
 
 GitHub Actions runs lint, type check and tests on every push and pull request.
-A push to `main` then deploys, only if they pass: the workflow zips
-`lambda_function.py` with the `familywall_alexa` package and uploads it with
-`aws lambda update-function-code`. The Lambda's code changes only through this
-pipeline.
+A push to `main` then deploys, only if they pass and only if a file that goes into
+the Lambda changed (`lambda_function.py`, the `familywall_alexa` package, or the
+workflow that builds the zip): a commit that touches only docs or tests leaves the
+Lambda alone. The deploy zips `lambda_function.py` with the package and uploads it
+with `aws lambda update-function-code`; a manual run from the Actions tab always
+deploys. The Lambda's code changes only through this pipeline.
 
 ## Configuration
 

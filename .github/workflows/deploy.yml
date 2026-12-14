@@ -1,8 +1,8 @@
 name: Test and deploy
 
-# Tests and lint run on every push and pull request.
-# Only a push to main (or a manual run from the Actions tab on main) deploys,
-# and only after the tests pass.
+# Lint, type check and tests run on every push and pull request.
+# A push to main deploys only if the tests pass and a file that goes into the
+# Lambda changed. A manual run from the Actions tab on main always deploys.
 on:
   push:
   pull_request:
@@ -43,9 +43,43 @@ jobs:
       - name: Tests
         run: pytest
 
-  deploy:
-    needs: test
+  changes:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.diff.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Did the Lambda code change?
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The files that go into the Lambda zip, and the workflow that builds it.
+          paths="lambda_function.py familywall_alexa requirements.txt .github/workflows/deploy.yml"
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "Manual run: deploy."
+            deploy=true
+          elif ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "Previous commit unknown (new branch or rewritten history): deploy to be safe."
+            deploy=true
+          elif git diff --quiet "$BEFORE" "$GITHUB_SHA" -- $paths; then
+            echo "No file that goes into the Lambda changed: skip the deploy."
+            deploy=false
+          else
+            echo "Changed:"
+            git diff --name-only "$BEFORE" "$GITHUB_SHA" -- $paths
+            deploy=true
+          fi
+          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: [test, changes]
+    if: needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     concurrency:
       group: deploy-lambda
