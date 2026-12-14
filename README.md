@@ -130,18 +130,25 @@ runs the checks until it is configured (see step 6 of [Deploy your own](#deploy-
 ## Deploy your own
 
 You need an [Amazon developer account](https://developer.amazon.com/alexa/console/ask)
-(the same Amazon account as your Echo), an AWS account, a FamilyWall account, and the
-[AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)
-and [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
-with Python 3.12. Running it stays within the AWS free tier: a few requests a day,
-under a second each.
+(the same Amazon account as your Echo), an AWS account and a FamilyWall account.
+Running it stays within the AWS free tier: a few requests a day, under a second each.
+
+The simplest place to run the commands below is **AWS CloudShell**, the terminal
+built into the AWS console (the `>_` icon in the top bar): the AWS CLI, the SAM CLI
+and Python 3.12 are already there, and it uses your console login, so there are no
+access keys to create. Upload a zip of this repository with **Actions → Upload
+file** (or `git clone` it), unzip it and `cd` into it. Locally you need the
+[AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html),
+the [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
+and Python 3.12 instead.
 
 **1. Create the skill.** In the [Alexa Developer Console](https://developer.amazon.com/alexa/console/ask),
 create a skill: primary locale **Italian (IT)**, a **Custom** model, hosting
 **Provision your own**, starting from scratch. Open **Build → Interaction Model →
 JSON Editor**, paste [`skill-package/interactionModels/custom/it-IT.json`](skill-package/interactionModels/custom/it-IT.json),
-then **Save** and **Build**. Change `invocationName` first if you want another name.
-Copy the skill ID from the skills list (**Copy Skill ID**).
+then **Save** and **Build**. The invocation name is `family wall`; change
+`invocationName` before saving if you want another one. Copy the skill ID from the
+skills list (**Copy Skill ID**).
 
 **2. Deploy the backend.** From the repository folder:
 
@@ -150,28 +157,38 @@ sam build
 sam deploy --guided
 ```
 
-The guided deploy asks for the stack name, the region and the template's parameters:
-your skill ID and your FamilyWall email and password. Leave `AlexaUserIds` empty for
-now. Any region works; `eu-west-1` (Ireland) is the one Alexa recommends for Europe.
-At the end SAM prints `FunctionArn`.
+The guided deploy asks for a stack name (for example `familywall-alexa`), the region
+and the template's parameters: your skill ID and your FamilyWall email and password.
+The password is not shown while you type or paste it; press Enter once. Leave
+`AlexaUserIds` empty for now, and accept the defaults for the rest (answer `y` to
+the confirmation questions, including **Deploy this changeset?**). Any region works;
+`eu-west-1` (Ireland) is the one Alexa recommends for Europe. SAM also creates a
+small S3 bucket of its own, where it uploads the code. At the end it prints
+`FunctionArn`.
 
 **3. Connect the skill.** In the Developer Console: **Build → Endpoint → AWS Lambda
 ARN**, paste `FunctionArn` in **Default Region**, then **Save**.
 
-**4. Allow yourself.** In the **Test** tab, enable testing in **Development** and say
-or type *"apri family wall"*. The skill answers that it is not authorized: that is
-the fail-closed check. Your Alexa user ID is now in the logs:
+**4. Allow yourself.** In the **Test** tab, switch testing from **Off** to
+**Development**, then type *"apri family wall"* (or your invocation name). The skill
+answers *"Questa skill non è autorizzata"*: that is the fail-closed check, since no
+user is allowed yet. Your Alexa user ID is now in the logs:
 
 ```
 aws logs tail /aws/lambda/FamilyWallAlexa --since 10m
 ```
 
-Look for `Alexa user not allowed: amzn1.ask.account....`, run `sam deploy --guided`
-again, and paste that ID as `AlexaUserIds` (several IDs: comma separated).
+The rejected request's line ends with `userId amzn1.ask.account....`: copy that ID
+(it is long, and different for every skill). Run `sam deploy --guided` again: it
+proposes your previous answers, so press Enter to keep them, paste the ID as
+`AlexaUserIds` (several IDs: comma separated), and enter the password again: SAM
+does not save it. Then ask *"chiedi a family wall di aggiungere latte"* in the **Test** tab:
+Alexa confirms, and the item appears in FamilyWall.
 
 **5. Use it.** The skill now works on every Echo of your Amazon account:
 *"Alexa, chiedi a family wall di aggiungere latte e pane"*. It stays a private
-development skill: there is nothing to publish.
+development skill: there is nothing to publish. Items go to your first FamilyWall
+shopping list; to use another one, set `FamilyWallListName` to its exact name.
 
 **6. Optional: deploy on every push.** In your fork, create an IAM user that may only
 update this function:
@@ -192,6 +209,11 @@ Then, in the fork's **Settings → Secrets and variables → Actions**, add the 
 `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. To change settings later, run
 `sam deploy --guided` again, or edit the function's environment variables in the
 Lambda console.
+
+**Uninstall.** Run `sam delete` from the same folder, which removes the function,
+its role, its permission and its logs, and delete the skill in the Developer
+Console. SAM's own bucket stays: to remove it too, empty it in the S3 console, then
+delete the `aws-sam-cli-managed-default` stack in the CloudFormation console.
 
 ## Configuration
 
