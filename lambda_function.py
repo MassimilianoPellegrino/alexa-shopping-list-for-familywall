@@ -13,8 +13,9 @@ Environment variables:
   FW_LIST_ID              target list ID (optional; skips the list lookup)
   FW_LIST_NAME            exact list name (optional; default: the first
                           list of type SHOPPING_LIST)
-  ALEXA_SKILL_ID          amzn1.ask.skill.... (recommended: rejects other skills)
-  ALEXA_USER_IDS          allowed Alexa userIds, comma separated (optional)
+  ALEXA_SKILL_ID          amzn1.ask.skill.... (required: other skills are rejected)
+  ALEXA_USER_IDS          allowed Alexa userIds, comma separated (required;
+                          rejected requests log the caller's userId)
   FW_SPLIT_AND            "true" (default): "latte e pane" -> two items
   FW_BASE_URL             default https://api.familywall.com
 
@@ -181,13 +182,14 @@ def _login():
         raise AuthFailed("FW_EMAIL / FW_PASSWORD not set")
     # Start from scratch: new session and load balancer cookies.
     _reset_session()
+    # No "a00generateAutologinToken": it would ask FamilyWall for a new
+    # long-lived "remember me" credential on every login, which we never use.
     body = _post(
         "log2in",
         {
             "transactional": "true",
             "a00identifier": email,
             "a00password": password,
-            "a00generateAutologinToken": "true",
             "a01call": "log2get",
         },
         authed=False,
@@ -345,21 +347,28 @@ def _reply(text, end=True, reprompt=None):
 
 
 def _authorized(event):
-    skill_id = _cfg("ALEXA_SKILL_ID")
+    """Fail closed: accept only the configured skill and Alexa users.
+
+    If ALEXA_SKILL_ID or ALEXA_USER_IDS is missing, every request is rejected.
+    Rejected requests log the caller's userId, so the owner can always find
+    the value to put in ALEXA_USER_IDS.
+    """
+    skill_id = _cfg("ALEXA_SKILL_ID").strip()
+    allowed = {u.strip() for u in _cfg("ALEXA_USER_IDS").split(",") if u.strip()}
     app_id = event.get("session", {}).get("application", {}).get("applicationId") \
         or event.get("context", {}).get("System", {}).get("application", {}).get("applicationId")
-    if skill_id and app_id != skill_id:
-        log.warning("request rejected: skill %s not allowed", app_id)
-        return False
     uid = event.get("session", {}).get("user", {}).get("userId") \
         or event.get("context", {}).get("System", {}).get("user", {}).get("userId")
-    allowed = {u.strip() for u in _cfg("ALEXA_USER_IDS").split(",") if u.strip()}
-    if allowed and uid not in allowed:
+    if not skill_id or not allowed:
+        log.error("request rejected: ALEXA_SKILL_ID and ALEXA_USER_IDS must both be set "
+                  "(request skill %s, userId %s)", app_id, uid)
+        return False
+    if app_id != skill_id:
+        log.warning("request rejected: skill %s not allowed", app_id)
+        return False
+    if uid not in allowed:
         log.warning("request rejected: Alexa user not allowed: %s", uid)
         return False
-    if not allowed:
-        # Logged so the owner can find their userId and set ALEXA_USER_IDS.
-        log.info("ALEXA_USER_IDS not set; request userId: %s", uid)
     return True
 
 
