@@ -1,7 +1,7 @@
 """AWS Lambda entry point of the FamilyWall Alexa skill, and a command line for testing.
 
-Lambda handler: lambda_function.lambda_handler (Python 3.12). The deploy zip
-contains this file and the familywall_alexa package; standard library only.
+Lambda handler: lambda_function.lambda_handler (Python 3.12). The deploy package
+is the src/ folder: this file and the familywall_alexa package, standard library only.
 
 Environment variables:
   FW_EMAIL, FW_PASSWORD   FamilyWall credentials (required)
@@ -14,9 +14,10 @@ Environment variables:
   FW_SPLIT_AND            "true" (default): "latte e pane" -> two items
   FW_BASE_URL             default https://api.familywall.com
 
-Command line usage, to test without Alexa (reads .env, see scripts/pull_env.py):
-  python lambda_function.py list
-  python lambda_function.py add "latte, pane e uova"
+Command line usage, to test without Alexa (reads .env from the repository root,
+see scripts/pull_env.py):
+  python src/lambda_function.py list
+  python src/lambda_function.py add "latte, pane e uova"
 """
 
 import logging
@@ -69,6 +70,7 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    _load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+    # .env sits at the repository root, one level above src/.
+    _load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"))
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     sys.exit(main(sys.argv[1:]))

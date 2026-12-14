@@ -4,6 +4,7 @@
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)
 ![mypy: strict](https://img.shields.io/badge/mypy-strict-informational)
+![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)
 
 An Alexa skill that adds items to a [FamilyWall](https://www.familywall.com) shopping list by voice.
 
@@ -12,7 +13,9 @@ You say *"aggiungi latte, pane e uova"* to an Echo, and a few moments later
 shared shopping list, on every phone. Alexa confirms with
 *"Ho aggiunto Latte, Pane e Uova alla lista Spesa."*
 
-The skill is Italian (it-IT); the code and the docs are in English.
+The skill is Italian (it-IT); the code and the docs are in English. It is
+self-hosted: you deploy it to your own AWS account, as a private skill on your own
+Alexa account, with your own FamilyWall credentials. See [Deploy your own](#deploy-your-own).
 
 ## How it works
 
@@ -75,14 +78,18 @@ sequenceDiagram
 
 | Path | What it does |
 |---|---|
-| `lambda_function.py` | Lambda entry point (`lambda_handler`) and a command line for local testing |
-| `familywall_alexa/alexa.py` | Alexa requests: authorization, intents, spoken replies |
-| `familywall_alexa/familywall.py` | Client for FamilyWall's private API: login, cookies, lists, items |
-| `familywall_alexa/speech.py` | `"latte, pane e uova"` → `["Latte", "Pane", "Uova"]` |
-| `familywall_alexa/config.py` | Settings from environment variables |
+| `src/lambda_function.py` | Lambda entry point (`lambda_handler`) and a command line for local testing |
+| `src/familywall_alexa/alexa.py` | Alexa requests: authorization, intents, spoken replies |
+| `src/familywall_alexa/familywall.py` | Client for FamilyWall's private API: login, cookies, lists, items |
+| `src/familywall_alexa/speech.py` | `"latte, pane e uova"` → `["Latte", "Pane", "Uova"]` |
+| `src/familywall_alexa/config.py` | Settings from environment variables |
+| `skill-package/` | The skill's interaction model: invocation name, intents, sample sentences |
+| `template.yaml` | AWS SAM template: function, execution role, Alexa permission, log group |
 | `tests/` | Tests, with a fake FamilyWall server |
 | `scripts/pull_env.py` | Copies the Lambda's settings into a local `.env` file |
-| `.github/workflows/deploy.yml` | Lint, type check, tests and deploy |
+| `.github/workflows/deploy.yml` | Lint, type check, template validation, tests and deploy |
+
+Everything in `src/`, and nothing else, is deployed to the Lambda.
 
 ## Testing
 
@@ -102,6 +109,7 @@ python -m venv .venv
 pip install -r requirements-dev.txt
 ruff check .
 mypy
+cfn-lint template.yaml
 pytest
 ```
 
@@ -110,17 +118,85 @@ with the pycodestyle, pyflakes, import-order, bugbear, pyupgrade and bandit rule
 
 ## CI/CD
 
-GitHub Actions runs lint, type check and tests on every push and pull request.
-A push to `main` then deploys, only if they pass and only if a file that goes into
-the Lambda changed (`lambda_function.py`, the `familywall_alexa` package, or the
-workflow that builds the zip): a commit that touches only docs or tests leaves the
-Lambda alone. The deploy zips `lambda_function.py` with the package and uploads it
-with `aws lambda update-function-code`; a manual run from the Actions tab always
-deploys. The Lambda's code changes only through this pipeline.
+GitHub Actions runs lint, type check, template validation and tests on every push
+and pull request. A push to `main` then deploys, only if they pass and only if
+something in `src/` (or the workflow itself) changed: a commit that touches only
+docs or tests leaves the Lambda alone. The deploy zips `src/` and uploads it with
+`aws lambda update-function-code`; a manual run from the Actions tab always deploys.
+
+The deploy targets the function named by the repository variables, so a fork only
+runs the checks until it is configured (see step 6 of [Deploy your own](#deploy-your-own)).
+
+## Deploy your own
+
+You need an [Amazon developer account](https://developer.amazon.com/alexa/console/ask)
+(the same Amazon account as your Echo), an AWS account, a FamilyWall account, and the
+[AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)
+and [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
+with Python 3.12. Running it stays within the AWS free tier: a few requests a day,
+under a second each.
+
+**1. Create the skill.** In the [Alexa Developer Console](https://developer.amazon.com/alexa/console/ask),
+create a skill: primary locale **Italian (IT)**, a **Custom** model, hosting
+**Provision your own**, starting from scratch. Open **Build → Interaction Model →
+JSON Editor**, paste [`skill-package/interactionModels/custom/it-IT.json`](skill-package/interactionModels/custom/it-IT.json),
+then **Save** and **Build**. Change `invocationName` first if you want another name.
+Copy the skill ID from the skills list (**Copy Skill ID**).
+
+**2. Deploy the backend.** From the repository folder:
+
+```
+sam build
+sam deploy --guided
+```
+
+The guided deploy asks for the stack name, the region and the template's parameters:
+your skill ID and your FamilyWall email and password. Leave `AlexaUserIds` empty for
+now. Any region works; `eu-west-1` (Ireland) is the one Alexa recommends for Europe.
+At the end SAM prints `FunctionArn`.
+
+**3. Connect the skill.** In the Developer Console: **Build → Endpoint → AWS Lambda
+ARN**, paste `FunctionArn` in **Default Region**, then **Save**.
+
+**4. Allow yourself.** In the **Test** tab, enable testing in **Development** and say
+or type *"apri family wall"*. The skill answers that it is not authorized: that is
+the fail-closed check. Your Alexa user ID is now in the logs:
+
+```
+aws logs tail /aws/lambda/FamilyWallAlexa --since 10m
+```
+
+Look for `Alexa user not allowed: amzn1.ask.account....`, run `sam deploy --guided`
+again, and paste that ID as `AlexaUserIds` (several IDs: comma separated).
+
+**5. Use it.** The skill now works on every Echo of your Amazon account:
+*"Alexa, chiedi a family wall di aggiungere latte e pane"*. It stays a private
+development skill: there is nothing to publish.
+
+**6. Optional: deploy on every push.** In your fork, create an IAM user that may only
+update this function:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Action": ["lambda:UpdateFunctionCode", "lambda:GetFunctionConfiguration"],
+    "Resource": "arn:aws:lambda:<region>:<account-id>:function:FamilyWallAlexa"
+  }]
+}
+```
+
+Then, in the fork's **Settings → Secrets and variables → Actions**, add the variables
+`AWS_REGION` and `LAMBDA_FUNCTION_NAME` and that user's access key as the secrets
+`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. To change settings later, run
+`sam deploy --guided` again, or edit the function's environment variables in the
+Lambda console.
 
 ## Configuration
 
-Settings are environment variables on the Lambda, never in the code.
+Settings are environment variables on the Lambda, never in the code. With the SAM
+template they come from its parameters.
 
 | Variable | Purpose |
 |---|---|
@@ -137,13 +213,14 @@ If `ALEXA_SKILL_ID` or `ALEXA_USER_IDS` is missing, the skill rejects every requ
 ## Security
 
 - **Least privilege everywhere.** The Lambda's execution role can only write its own
-  logs. The deploy uses an IAM user whose only permissions are updating this
-  function's code and reading its configuration.
+  logs; the SAM template creates it that way. The CI deploy uses an IAM user whose
+  only permissions are updating this function's code and reading its configuration.
 - **From outside the AWS account, only Alexa can invoke the function**, and only for
   this skill: the Lambda's resource policy names the skill ID, and the code checks it
   again. There is no public URL.
 - **Secrets stay out of the repository.** Credentials live in the Lambda's
-  environment and in GitHub encrypted secrets; `.env` is git-ignored.
+  environment and in GitHub encrypted secrets; `.env`, `samconfig.toml` and SAM's
+  build folder are git-ignored, and the password is a `NoEcho` template parameter.
 - **Supply chain.** Every GitHub Action is pinned to a full commit SHA, and the
   repository rejects actions that are not. The deployed code has no third-party
   packages.
@@ -153,7 +230,8 @@ If `ALEXA_SKILL_ID` or `ALEXA_USER_IDS` is missing, the skill rejects every requ
 
 ## Running it locally
 
-Copy the Lambda's settings into `.env` (requires the AWS CLI with read access):
+Copy the Lambda's settings into `.env` (requires the AWS CLI with read access to
+the function; add `--function NAME` or `--region REGION` if yours differ):
 
 ```
 python scripts/pull_env.py
@@ -162,8 +240,8 @@ python scripts/pull_env.py
 Then talk to the real FamilyWall from the terminal:
 
 ```
-python lambda_function.py list                       # your lists, with type and ID
-python lambda_function.py add "latte, pane e uova"   # really adds the items
+python src/lambda_function.py list                       # your lists, with type and ID
+python src/lambda_function.py add "latte, pane e uova"   # really adds the items
 ```
 
 `.env` is read only from the command line, never on the Lambda.
@@ -173,9 +251,16 @@ python lambda_function.py add "latte, pane e uova"   # really adds the items
 - **FamilyWall has no public API.** The client uses the web app's private calls
   (see the community notes at [ryanhunt/familywall-api](https://github.com/ryanhunt/familywall-api)),
   so a change on FamilyWall's side can break it.
-- **Personal project.** It is not affiliated with or endorsed by FamilyWall, and it
-  is built for one household: one FamilyWall account, one list, Italian only.
+- **Not affiliated with or endorsed by FamilyWall.** Use it with your own account,
+  at your own risk.
+- **One household per deployment.** One FamilyWall account and one list for each
+  deployed skill.
+- **Italian only.** The interaction model and the spoken replies are it-IT.
 - **One-way.** The skill adds items; it does not read the list or remove items.
+
+## License
+
+[MIT](LICENSE)
 
 ## Conventions
 

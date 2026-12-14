@@ -1,4 +1,6 @@
 # Development and CI tools only: the Lambda itself has no dependencies.
+aws-sam-translator==1.118.0
+cfn-lint==1.63.0
 mypy==2.4.1
 pytest==9.2.0
 ruff==0.17.7

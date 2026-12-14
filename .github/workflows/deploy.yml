@@ -3,20 +3,24 @@ name: Test and deploy
 # Lint, type check and tests run on every push and pull request.
 # A push to main deploys only if the tests pass and a file that goes into the
 # Lambda changed. A manual run from the Actions tab on main always deploys.
+#
+# Deploying needs, in the repository settings (Settings > Secrets and variables
+# > Actions): the variables AWS_REGION and LAMBDA_FUNCTION_NAME, and the secrets
+# AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY of an IAM user that may only update
+# that function's code (see README). Without LAMBDA_FUNCTION_NAME, for example
+# in a fresh fork, the workflow only runs the checks.
 on:
   push:
   pull_request:
   workflow_dispatch:
 
-# AWS credentials are repository secrets (AWS_ACCESS_KEY_ID,
-# AWS_SECRET_ACCESS_KEY) of the IAM user github-deploy-familywall,
-# which can only update this Lambda's code. Only the deploy job sees them.
+# Only the deploy job sees the AWS secrets.
 permissions:
   contents: read
 
 env:
-  AWS_REGION: eu-north-1
-  FUNCTION_NAME: FamilyWallAlexa
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  FUNCTION_NAME: ${{ vars.LAMBDA_FUNCTION_NAME }}
 
 # Actions are pinned to full commit SHAs: a tag like "v7" can be moved to
 # different code, and the deploy job runs with access to the AWS secrets.
@@ -40,11 +44,16 @@ jobs:
       - name: Type check
         run: mypy
 
+      - name: Validate the AWS template
+        run: cfn-lint template.yaml
+
       - name: Tests
         run: pytest
 
   changes:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: >-
+      vars.LAMBDA_FUNCTION_NAME != '' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     outputs:
       deploy: ${{ steps.diff.outputs.deploy }}
@@ -59,8 +68,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
         run: |
-          # The files that go into the Lambda zip, and the workflow that builds it.
-          paths="lambda_function.py familywall_alexa requirements.txt .github/workflows/deploy.yml"
+          # The folder that becomes the Lambda zip, and the workflow that builds it.
+          paths="src .github/workflows/deploy.yml"
           if [ "$EVENT" = "workflow_dispatch" ]; then
             echo "Manual run: deploy."
             deploy=true
@@ -88,14 +97,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build the zip
-        run: |
-          mkdir build
-          if [ -f requirements.txt ]; then
-            pip install -r requirements.txt -t build
-          fi
-          cp lambda_function.py build/
-          cp -r familywall_alexa build/
-          cd build && zip -qr ../function.zip .
+        run: cd src && zip -qr ../function.zip . -x "*__pycache__*"
 
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:

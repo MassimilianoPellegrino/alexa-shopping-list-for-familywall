@@ -1,12 +1,15 @@
 """Copy the Lambda's environment variables into .env, for local testing.
 
 Usage (from the project folder):
-    python scripts/pull_env.py
+    python scripts/pull_env.py [--function NAME] [--region REGION]
 
-.env also contains the FamilyWall password: it is excluded from git
-(.gitignore) and must not be shared. Requires a configured AWS CLI.
+The function name defaults to FamilyWallAlexa (the template's default), the
+region to the AWS CLI's configured one. .env also contains the FamilyWall
+password: it is excluded from git (.gitignore) and must not be shared.
+Requires a configured AWS CLI.
 """
 
+import argparse
 import json
 import os
 import pathlib
@@ -14,8 +17,7 @@ import shutil
 import subprocess
 import sys
 
-FUNCTION_NAME = "FamilyWallAlexa"
-REGION = "eu-north-1"
+DEFAULT_FUNCTION_NAME = "FamilyWallAlexa"
 
 
 def find_aws():
@@ -39,6 +41,11 @@ def find_aws():
     return None
 
 
+parser = argparse.ArgumentParser(description="Copy the Lambda's environment variables into .env.")
+parser.add_argument("--function", default=DEFAULT_FUNCTION_NAME, help="Lambda function name")
+parser.add_argument("--region", help="AWS region (default: the AWS CLI's configured region)")
+args = parser.parse_args()
+
 aws = find_aws()
 if not aws:
     sys.exit("'aws' command not found: install the AWS CLI or reopen the terminal.")
@@ -46,17 +53,18 @@ if not aws:
 root = pathlib.Path(__file__).resolve().parent.parent
 cmd = [
     aws, "lambda", "get-function-configuration",
-    "--function-name", FUNCTION_NAME,
-    "--region", REGION,
+    "--function-name", args.function,
     "--query", "Environment.Variables",
     "--output", "json",
 ]
+if args.region:
+    cmd += ["--region", args.region]
 proc = subprocess.run(cmd, capture_output=True, text=True)
 if proc.returncode != 0:
     sys.exit("AWS CLI error:\n" + proc.stderr.strip())
 
 variables = json.loads(proc.stdout or "null") or {}
-lines = ["# Copied from Lambda %s by scripts/pull_env.py. Do not commit.\n" % FUNCTION_NAME]
+lines = ["# Copied from Lambda %s by scripts/pull_env.py. Do not commit.\n" % args.function]
 lines += ["%s=%s\n" % (k, v) for k, v in sorted(variables.items())]
 (root / ".env").write_text("".join(lines), encoding="utf-8")
 

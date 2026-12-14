@@ -1,0 +1,103 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >-
+  FamilyWallAlexa: an Alexa skill backend that adds items to a FamilyWall
+  shopping list. Creates the Lambda function, its least-privilege execution role,
+  the permission that lets only your Alexa skill invoke it, and its log group.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: Alexa }
+        Parameters: [AlexaSkillId, AlexaUserIds]
+      - Label: { default: FamilyWall }
+        Parameters: [FamilyWallEmail, FamilyWallPassword, FamilyWallListName, SplitOnAnd]
+      - Label: { default: AWS }
+        Parameters: [FunctionName, LogRetentionInDays]
+
+Parameters:
+  AlexaSkillId:
+    Type: String
+    AllowedPattern: "^amzn1\\.ask\\.skill\\.[0-9a-fA-F-]+$"
+    ConstraintDescription: must look like amzn1.ask.skill.xxxxxxxx-xxxx-...
+    Description: Your skill's ID, from the Alexa Developer Console.
+  AlexaUserIds:
+    Type: String
+    Default: ""
+    Description: >-
+      Alexa user IDs allowed to use the skill, comma separated. Leave empty on the
+      first deploy: every request is rejected and the logs show your user ID.
+  FamilyWallEmail:
+    Type: String
+    MinLength: 3
+    Description: Email of your FamilyWall account.
+  FamilyWallPassword:
+    Type: String
+    NoEcho: true
+    MinLength: 1
+    Description: Password of your FamilyWall account (stored in the function's environment).
+  FamilyWallListName:
+    Type: String
+    Default: ""
+    Description: Exact name of the list to add to. Empty = your first shopping list.
+  SplitOnAnd:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: '"true": "latte e pane" becomes two items.'
+  FunctionName:
+    Type: String
+    Default: FamilyWallAlexa
+    AllowedPattern: "^[A-Za-z0-9_-]{1,64}$"
+    Description: Name of the Lambda function.
+  LogRetentionInDays:
+    Type: Number
+    Default: 90
+    AllowedValues: [7, 14, 30, 60, 90, 180, 365]
+    Description: How long to keep the function's logs.
+
+Resources:
+  SkillFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Ref FunctionName
+      Description: Adds items to a FamilyWall shopping list from Alexa
+      CodeUri: src/
+      Handler: lambda_function.lambda_handler
+      Runtime: python3.12
+      MemorySize: 128
+      Timeout: 8
+      LoggingConfig:
+        LogGroup: !Ref SkillLogGroup
+      Environment:
+        Variables:
+          FW_EMAIL: !Ref FamilyWallEmail
+          FW_PASSWORD: !Ref FamilyWallPassword
+          FW_LIST_NAME: !Ref FamilyWallListName
+          FW_SPLIT_AND: !Ref SplitOnAnd
+          ALEXA_SKILL_ID: !Ref AlexaSkillId
+          ALEXA_USER_IDS: !Ref AlexaUserIds
+      # Only Alexa, and only this skill, may invoke the function.
+      Events:
+        AlexaSkill:
+          Type: AlexaSkill
+          Properties:
+            SkillId: !Ref AlexaSkillId
+      # No Policies: the generated role only allows writing logs.
+
+  SkillLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${FunctionName}
+      RetentionInDays: !Ref LogRetentionInDays
+
+Outputs:
+  FunctionArn:
+    Description: Paste this in the Alexa Developer Console, Build > Endpoint > Default Region.
+    Value: !GetAtt SkillFunction.Arn
+  FunctionName:
+    Description: For the repository variable LAMBDA_FUNCTION_NAME and scripts/pull_env.py.
+    Value: !Ref SkillFunction
+  LogGroup:
+    Description: Where to find the logs, including the user ID of rejected requests.
+    Value: !Ref SkillLogGroup

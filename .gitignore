@@ -1,4 +1,4 @@
-﻿__pycache__/
+__pycache__/
 *.pyc
 *.zip
 .env
@@ -7,3 +7,5 @@ build/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
+.aws-sam/
+samconfig.toml
