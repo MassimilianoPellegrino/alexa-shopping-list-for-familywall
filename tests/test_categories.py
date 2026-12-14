@@ -3,6 +3,7 @@
 import pytest
 
 from familywall_alexa.categories import Category, best_match, build_index, key, lookup, normalize
+from familywall_alexa.synonyms import SYNONYMS
 
 CATEGORIES = [
     Category("c/400", "Frutta & Verdura"),
@@ -46,6 +47,7 @@ def test_item_keys_ignore_plurals_and_filler_words(a, b):
     ("giardinaggio", None),                    # not close enough: a new category
     ("latticini", None),
     ("te", None),                              # too short to be part of "Fai da te"
+    ("cane", None),                            # too short to be a misheard "carne"
     ("", None),
 ])
 def test_best_match(spoken, expected):
@@ -65,3 +67,60 @@ def test_lookup_prefers_the_exact_name_and_skips_ambiguous_keys():
     assert lookup(index, "Pesci") is None        # same key as both: no guess
     assert lookup(index, "Mozzarelle") == "403"  # unambiguous key
     assert lookup(index, "Detersivo") is None
+
+
+# -- synonyms of the built-in categories ------------------------------------
+
+# The built-in shopping categories, as FamilyWall names them.
+BUILT_IN = {
+    "it": {
+        "400": "Frutta & Verdura", "401": "Carne & Pesce", "402": "Panetteria",
+        "403": "Latte & Formaggi", "404": "Piatti pronti & Surgelati",
+        "405": "Pasta, Riso & Cereali", "406": "Bevande", "407": "Ingredienti & Spezie",
+        "408": "Snack & Dolci", "409": "Bellezza & Igiene", "410": "Casa",
+        "411": "Fai da te & Giardino", "412": "Animali",
+    },
+    "en": {
+        "300": "Fruits & Vegetables", "301": "Meat", "302": "Fish & Seafood",
+        "303": "Bakery", "304": "Dairy & Eggs", "305": "Frozen", "306": "Beverages",
+        "307": "Pasta, Rice & Beans", "308": "Canned Foods", "309": "Deli & Prepared Food",
+        "310": "Sauces & Condiments", "311": "Cereal & Breakfast", "312": "Snacks",
+        "313": "Baking & Cooking", "314": "Health & Beauty", "315": "Baby",
+        "316": "Household", "317": "Pets", "318": "Home & Garden",
+    },
+}
+
+
+def _built_in(language):
+    return [Category(number, name, SYNONYMS.get(number, ()))
+            for number, name in BUILT_IN[language].items()]
+
+
+def test_synonyms_exist_only_for_built_in_categories():
+    numbers = {n for names in BUILT_IN.values() for n in names}
+    assert set(SYNONYMS) <= numbers
+
+
+@pytest.mark.parametrize("language", sorted(BUILT_IN))
+def test_every_name_and_synonym_leads_to_its_own_category(language):
+    cats = _built_in(language)
+    for cat in cats:
+        for said in (cat.name, *cat.synonyms):
+            found = best_match(said, cats)
+            assert found is not None and found.id == cat.id, (said, found)
+
+
+@pytest.mark.parametrize("said, expected", [
+    ("latticini", "Latte & Formaggi"),
+    ("pulizie", "Casa"),
+    ("bibite", "Bevande"),
+    ("detersivi", "Casa"),
+])
+def test_synonyms_find_italian_categories(said, expected):
+    assert best_match(said, _built_in("it")).name == expected
+
+
+def test_a_name_beats_a_synonym():
+    """The family's own "Bagno" wins over "bagno", a synonym of Bellezza & Igiene."""
+    cats = [*_built_in("it"), Category("own", "Bagno")]
+    assert best_match("bagno", cats) == Category("own", "Bagno")

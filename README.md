@@ -67,8 +67,10 @@ sequenceDiagram
   built-in and the family's own: the same name, the same words up to plurals
   (*"verdure"* → *Frutta & Verdura*), every word said found in the name
   (*"surgelati"* → *Piatti pronti & Surgelati*), or a near miss of the speech
-  recognizer (*"formagi"*). Only when nothing matches is a new category created,
-  and Alexa says so (*"nella nuova categoria Pulizie"*).
+  recognizer (*"formagi"*). Then the same rules run on everyday synonyms of the
+  built-in categories (*"latticini"* → *Latte & Formaggi*, *"pulizie"* → *Casa*).
+  Only when nothing matches is a new category created, and Alexa says so
+  (*"nella nuova categoria Regali"*).
 - **Honest replies.** Wrong credentials, FamilyWall being down and partial failures
   each get their own spoken message (*"Ho aggiunto solo Latte, poi Family Wall ha
   dato errore."*).
@@ -88,7 +90,8 @@ sequenceDiagram
 | A fresh session on every request | Alexa requests are minutes or days apart; a clean login is simpler and more predictable than reviving an old session. The resolved list ID is still cached while the Lambda is warm. |
 | Categories named with the word *categoria* only | *"latte in polvere"* must stay an item; only *"nella categoria …"* names a category. |
 | Conservative automatic categories | An item gets a suggested category only if its name matches a suggestion, exactly or up to plurals when that is unambiguous (*Pesce* and *Pesca* differ): a wrong aisle is worse than none. |
-| Matching by word stems, not by meaning | Lowercase, no accents, final vowels cut: predictable and dependency-free. It cannot know that *latticini* means *Latte & Formaggi*, so it creates *Latticini* instead. |
+| Matching by word stems, plus a synonym table | Lowercase, no accents, final vowels cut: predictable and dependency-free. Meaning comes from a hand-written synonym list per built-in category, tried only after the real names, so the family's own categories always win. A test checks that every synonym leads back to its own category. |
+| No AI model for matching | It would understand any word, but at a cost per request, extra latency and an API key in the Lambda, for a dozen categories. |
 | Fail closed on missing configuration | A forgotten setting must lock the skill, not open it. A rejected request logs the caller's user ID, which is how the owner finds the value to allow. |
 | Settings read at call time | The same code reads the Lambda's environment in production and a local `.env` file from the command line, and tests can change settings per test. |
 
@@ -100,6 +103,7 @@ sequenceDiagram
 | `src/familywall_alexa/alexa.py` | Alexa requests: authorization, intents, spoken replies |
 | `src/familywall_alexa/familywall.py` | Client for FamilyWall's private API: login, cookies, lists, categories, suggestions, items |
 | `src/familywall_alexa/categories.py` | Matching spoken names to categories and to FamilyWall's suggestions |
+| `src/familywall_alexa/synonyms.py` | Everyday names of FamilyWall's built-in categories, Italian and English |
 | `src/familywall_alexa/speech.py` | `"latte e pane nella categoria colazione"` → `["Latte", "Pane"]`, `"Colazione"` |
 | `src/familywall_alexa/config.py` | Settings from environment variables |
 | `skill-package/` | The skill's interaction model: invocation name, intents, sample sentences |

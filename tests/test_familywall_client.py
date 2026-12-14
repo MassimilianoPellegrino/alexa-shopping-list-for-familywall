@@ -219,6 +219,11 @@ def test_an_existing_category_is_used_for_every_item(fw):
     assert not fw.calls_to("taskgettasksuggestionswcat")
 
 
+def test_built_in_categories_answer_to_their_synonyms(fw):
+    result = client.add_items(["Yogurt"], category="Latticini")
+    assert (result.category, result.category_created) == ("Latte & Formaggi", False)
+
+
 def test_the_familys_own_categories_can_be_chosen(fw):
     assert client.add_items(["Aspirina"], category="Farmacia").category == "Farmaci"
 

@@ -72,10 +72,10 @@ def test_an_existing_category_is_confirmed(fw):
 
 
 def test_a_new_category_is_confirmed_as_new(fw):
-    response = lambda_handler(intent("AddItemIntent", item="detersivo nella categoria pulizie"))
-    assert speech(response) == ("Ho aggiunto Detersivo alla lista della spesa, "
-                                "nella nuova categoria Pulizie.")
-    assert [c["name"] for c in fw.created_categories] == ["Pulizie"]
+    response = lambda_handler(intent("AddItemIntent", item="candele nella categoria regali"))
+    assert speech(response) == ("Ho aggiunto Candele alla lista della spesa, "
+                                "nella nuova categoria Regali.")
+    assert [c["name"] for c in fw.created_categories] == ["Regali"]
 
 
 def test_every_request_starts_a_fresh_familywall_session(fw):

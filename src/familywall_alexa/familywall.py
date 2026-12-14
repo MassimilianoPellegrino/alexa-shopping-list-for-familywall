@@ -23,6 +23,7 @@ from typing import Any
 from familywall_alexa import categories
 from familywall_alexa.categories import Category
 from familywall_alexa.config import env
+from familywall_alexa.synonyms import SYNONYMS
 
 log = logging.getLogger(__name__)
 
@@ -304,7 +305,8 @@ def get_categories(locale: str) -> list[Category]:
         if cat.get("locale") not in (None, language):  # built-in, another language
             continue
         if cat.get("metaId") and cat.get("name"):
-            cats.append(Category(str(cat["metaId"]), str(cat["name"])))
+            synonyms = SYNONYMS.get(str(cat.get("systemCategoryId") or ""), ())
+            cats.append(Category(str(cat["metaId"]), str(cat["name"]), synonyms))
     return cats
 
 

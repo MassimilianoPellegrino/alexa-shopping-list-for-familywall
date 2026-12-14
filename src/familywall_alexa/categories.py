@@ -22,6 +22,7 @@ _FILLERS = frozenset({
     "and", "of", "the", "for", "with",
 })
 _MIN_LEN = 3        # shorter words only count in an exact match ("te" is not "Fai da te")
+_FUZZY_LEN = 5      # shorter stems are never fuzzy-matched ("cane" is not "carne", "pastries" not "pasta")
 _FUZZY = 0.85       # similarity needed to accept a misheard word ("formagi")
 
 
@@ -29,6 +30,7 @@ _FUZZY = 0.85       # similarity needed to accept a misheard word ("formagi")
 class Category:
     id: str      # FamilyWall metaId, e.g. "taskCategory/123_403"
     name: str    # as shown in the app, e.g. "Latte & Formaggi"
+    synonyms: tuple[str, ...] = ()  # other names, for built-in categories ("latticini")
 
 
 def normalize(text: str) -> str:
@@ -77,38 +79,47 @@ def lookup(index: dict[str, str], text: str) -> str | None:
 def best_match(spoken: str, categories: list[Category]) -> Category | None:
     """The category the user meant, or None if none is close enough.
 
-    In order: the same name; the same words up to plurals; a name that
+    Category names are tried first, then synonyms, each with the same rules
+    in order: the same name; the same words up to plurals; a name that
     contains every word said ("surgelati" -> "Piatti pronti & Surgelati"),
-    preferring the shortest; a name with a word that sounds almost the
-    same ("formagi" -> "Latte & Formaggi").
+    preferring the shortest; a name whose words sound almost the same
+    ("formagi" -> "Latte & Formaggi").
     """
+    return _match(spoken, [(c.name, c) for c in categories]) \
+        or _match(spoken, [(s, c) for c in categories for s in c.synonyms])
+
+
+def _match(spoken: str, labels: list[tuple[str, Category]]) -> Category | None:
     said = normalize(spoken)
     said_stems = stems(spoken)
     if not said:
         return None
 
-    for cat in categories:
-        if normalize(cat.name) == said:
+    for label, cat in labels:
+        if normalize(label) == said:
             return cat
-    for cat in categories:
-        if stems(cat.name) == said_stems:
+    for label, cat in labels:
+        if stems(label) == said_stems:
             return cat
 
     meaningful = [s for s in said_stems if len(s) >= _MIN_LEN]
     if not meaningful:
         return None
 
-    containing = [c for c in categories if set(meaningful) <= set(stems(c.name))]
+    containing = [(len(stems(label)), cat) for label, cat in labels
+                  if set(meaningful) <= set(stems(label))]
     if containing:
-        return min(containing, key=lambda c: len(stems(c.name)))
+        return min(containing, key=lambda pair: pair[0])[1]
 
+    if any(len(s) < _FUZZY_LEN for s in meaningful):
+        return None
     best: Category | None = None
     best_score = 0.0
-    for cat in categories:
-        words = [w for w in stems(cat.name) if len(w) >= _MIN_LEN]
+    for label, cat in labels:
+        words = [w for w in stems(label) if len(w) >= _FUZZY_LEN]
         if not words:
             continue
-        # Every word said must sound like some word of the name.
+        # Every word said must sound like some word of the label.
         score = min(
             max(difflib.SequenceMatcher(None, s, w).ratio() for w in words)
             for s in meaningful
