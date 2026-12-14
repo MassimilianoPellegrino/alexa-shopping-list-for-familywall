@@ -9,6 +9,11 @@ JSON answers wrapped in "a00") and reproduces the behaviour that matters:
   AWSALB cookie of the node that holds the session. A request without AWSALB
   is treated as landing on another node, which doesn't know the session and
   answers "not allowed by ruleset NOAUTHENT", like the real service did.
+
+It also serves the shopping data the skill reads: the family's lists (one of
+them the built-in shopping list, with a systemId), FamilyWall's catalogue of
+suggested categories per item, and the categories (built-in ones in every
+language, plus the family's own). Ids follow the real "type/<family>_<n>" form.
 """
 
 import itertools
@@ -18,6 +23,15 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 NODE = "node-a"
+FAMILY = "42"
+
+
+def _category(number, name, locale=None):
+    cat = {"metaId": "taskCategory/%s_%s" % (FAMILY, number), "name": name,
+           "taskListType": "SHOPPING_LIST"}
+    if locale:  # built-in categories have a language, the family's own have none
+        cat.update(locale=locale, systemCategoryId=str(number))
+    return cat
 
 
 def _ok(result):
@@ -41,9 +55,33 @@ class FakeFamilyWall:
 
     def __init__(self):
         self.lists = [
-            {"metaId": "list-1", "name": "Spesa", "taskListType": "SHOPPING_LIST"},
-            {"metaId": "list-2", "name": "Lavori", "taskListType": "TODO"},
+            {"metaId": "taskList/42_1", "name": "Spesa settimanale", "taskListType": "SHOPPING_LIST"},
+            {"metaId": "taskList/42_2", "name": "SYS-CAT-SHOPPINGLIST",
+             "taskListType": "SHOPPING_LIST", "systemId": "-10"},
+            {"metaId": "taskList/42_3", "name": "Lavori", "taskListType": "OTHER"},
         ]
+        self.suggestions = {
+            "it_IT": [
+                {"value": "Mela", "categoryId": "400", "alternates": []},
+                {"value": "Pane", "categoryId": "402", "alternates": []},
+                {"value": "Mozzarella", "categoryId": "403", "alternates": ["Fior di latte"]},
+                {"value": "Latte", "categoryId": "403", "alternates": []},
+                {"value": "Pesca", "categoryId": "400", "alternates": []},
+                {"value": "Pesce", "categoryId": "401", "alternates": []},
+            ],
+            "en_US": [{"value": "Milk", "categoryId": "304", "alternates": []}],
+        }
+        self.categories = [
+            _category(400, "Frutta & Verdura", "it"),
+            _category(402, "Panetteria", "it"),
+            _category(403, "Latte & Formaggi", "it"),
+            _category(404, "Piatti pronti & Surgelati", "it"),
+            _category(300, "Fruits & Vegetables", "en"),
+            _category(9001, "Farmaci"),
+            {"metaId": "taskCategory/42_9002", "name": "Urgenti", "taskListType": "TODOS"},
+        ]
+        self.task_categories = {}     # task text -> taskCategoryId it was created with
+        self.created_categories = []  # form of every taskcategoryput
         self.sessions = {}            # JSESSIONID -> {"token": ..., "node": ...}
         self.created = []             # (taskListId, text) of every created task
         self.calls = []               # (endpoint, form, cookies, headers)
@@ -92,7 +130,8 @@ class FakeFamilyWall:
         endpoint = req.path.rsplit("/", 1)[-1]
         length = int(req.headers.get("Content-Length") or 0)
         form = {k: v[0] for k, v in
-                urllib.parse.parse_qs(req.rfile.read(length).decode("utf-8")).items()}
+                urllib.parse.parse_qs(req.rfile.read(length).decode("utf-8"),
+                                      keep_blank_values=True).items()}
         cookies = {}
         for part in (req.headers.get("Cookie") or "").split(";"):
             if "=" in part:
@@ -127,12 +166,26 @@ class FakeFamilyWall:
 
         if endpoint == "taskgettasklists":
             self._json(req, _ok(self.lists))
+        elif endpoint == "taskgettasksuggestionswcat":
+            self._json(req, _ok({"locale": form.get("locale"), "listType": form.get("tasklistType"),
+                                 "suggestions": self.suggestions.get(form.get("locale"), [])}))
+        elif endpoint == "taskcategorysync":
+            self._json(req, _ok({"updatedCreated": self.categories, "deletedIds": []}))
+        elif endpoint == "taskcategoryput":
+            if not form.get("name"):
+                self._json(req, _rejected("cat without a name"))
+                return
+            self.created_categories.append(form)
+            cat = _category(next(self._ids) + 100000, form["name"])
+            self.categories.append(cat)
+            self._json(req, _ok(cat))
         elif endpoint == "taskcreate2":
             if form.get("text") in self.reject_texts:
                 self._json(req, _rejected("cannot create task"))
                 return
             self.created.append((form.get("taskListId"), form.get("text")))
-            self._json(req, _ok({"metaId": "task-%d" % next(self._ids)}))
+            self.task_categories[form.get("text")] = form.get("taskCategoryId")
+            self._json(req, _ok({"metaId": "task/%s_%d" % (FAMILY, next(self._ids))}))
         else:
             self._json(req, _rejected("unknown call %s" % endpoint))
 

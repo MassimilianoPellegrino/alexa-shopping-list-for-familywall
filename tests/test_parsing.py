@@ -1,6 +1,6 @@
-﻿import pytest
+import pytest
 
-from familywall_alexa.speech import join_items, parse_items
+from familywall_alexa.speech import join_items, parse_items, parse_request, say_name
 
 
 def test_splits_on_commas_and_the_word_e():
@@ -48,3 +48,37 @@ def test_nothing_to_add(spoken):
 ])
 def test_join_reads_like_italian(items, spoken):
     assert join_items(items) == spoken
+
+
+# -- the category ----------------------------------------------------------
+
+@pytest.mark.parametrize("spoken", [
+    "latte e burro nella categoria latticini",
+    "latte e burro in categoria latticini",
+    "latte e burro sotto la categoria latticini",
+    "latte e burro alla lista della spesa nella categoria latticini",
+    "latte e burro nella categoria latticini alla lista della spesa",
+])
+def test_a_category_is_separated_from_the_items(spoken):
+    assert parse_request(spoken) == (["Latte", "Burro"], "Latticini")
+
+
+def test_a_category_name_keeps_its_e():
+    assert parse_request("mozzarella nella categoria latte e formaggi") == (
+        ["Mozzarella"], "Latte e formaggi")
+
+
+def test_without_a_category_the_items_are_parsed_as_usual():
+    assert parse_request("latte, pane e uova alla lista") == (["Latte", "Pane", "Uova"], None)
+
+
+def test_a_category_without_items_leaves_nothing_to_add():
+    assert parse_request("nella categoria frutta") == ([], "Frutta")
+
+
+def test_an_empty_category_name_is_no_category():
+    assert parse_request("latte nella categoria") == (["Latte"], None)
+
+
+def test_ampersands_are_read_as_e():
+    assert say_name("Carne & Pesce") == "Carne e Pesce"

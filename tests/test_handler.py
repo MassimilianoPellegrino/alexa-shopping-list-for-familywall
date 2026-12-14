@@ -1,4 +1,4 @@
-﻿"""End to end: Alexa event in, spoken answer out, tasks on the fake FamilyWall."""
+"""End to end: Alexa event in, spoken answer out, tasks on the fake FamilyWall."""
 
 import pytest
 
@@ -20,6 +20,7 @@ def test_launch_asks_what_to_add_and_keeps_listening():
 def test_help_explains_and_keeps_listening():
     response = lambda_handler(intent("AMAZON.HelpIntent"))
     assert "aggiungi latte e pane" in speech(response)
+    assert "nella categoria frutta" in speech(response)
     assert ends_session(response) is False
 
 
@@ -50,11 +51,31 @@ def test_an_empty_item_asks_again_without_calling_familywall(fw):
     assert fw.calls == []
 
 
-def test_adding_items_updates_the_list_and_confirms(fw):
+def test_adding_items_updates_the_shopping_list_and_confirms(fw):
     response = lambda_handler(intent("AddItemIntent", item="latte e pane alla lista della spesa"))
-    assert speech(response) == "Ho aggiunto Latte e Pane alla lista Spesa."
+    assert speech(response) == "Ho aggiunto Latte e Pane alla lista della spesa."
     assert ends_session(response) is True
-    assert fw.created == [("list-1", "Latte"), ("list-1", "Pane")]
+    assert fw.created == [("taskList/42_2", "Latte"), ("taskList/42_2", "Pane")]
+    assert fw.task_categories == {"Latte": "taskCategory/42_403", "Pane": "taskCategory/42_402"}
+
+
+def test_a_named_list_is_said_by_name(fw, monkeypatch):
+    monkeypatch.setenv("FW_LIST_NAME", "spesa settimanale")
+    response = lambda_handler(intent("AddItemIntent", item="latte"))
+    assert speech(response) == "Ho aggiunto Latte alla lista Spesa settimanale."
+
+
+def test_an_existing_category_is_confirmed(fw):
+    response = lambda_handler(intent("AddItemIntent", item="burro e panna nella categoria formaggi"))
+    assert speech(response) == ("Ho aggiunto Burro e Panna alla lista della spesa, "
+                                "nella categoria Latte e Formaggi.")
+
+
+def test_a_new_category_is_confirmed_as_new(fw):
+    response = lambda_handler(intent("AddItemIntent", item="detersivo nella categoria pulizie"))
+    assert speech(response) == ("Ho aggiunto Detersivo alla lista della spesa, "
+                                "nella nuova categoria Pulizie.")
+    assert [c["name"] for c in fw.created_categories] == ["Pulizie"]
 
 
 def test_every_request_starts_a_fresh_familywall_session(fw):
@@ -80,4 +101,4 @@ def test_a_partial_failure_says_what_was_added(fw):
     fw.reject_texts = {"Pane"}
     response = lambda_handler(intent("AddItemIntent", item="latte, pane e uova"))
     assert speech(response) == "Ho aggiunto solo Latte, poi Family Wall ha dato errore."
-    assert fw.created == [("list-1", "Latte")]
+    assert fw.created == [("taskList/42_2", "Latte")]

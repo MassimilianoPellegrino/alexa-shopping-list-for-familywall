@@ -3,6 +3,9 @@
 import pytest
 
 from familywall_alexa import familywall as client
+from familywall_alexa.familywall import TargetList
+
+SYSTEM_LIST = "taskList/42_2"
 
 
 def _cookie_names():
@@ -67,7 +70,7 @@ def test_without_awsalb_the_request_reaches_a_node_without_the_session(fw):
 
 def test_an_expired_session_is_renewed_once(fw):
     fw.expire_next = 1
-    assert [lst["metaId"] for lst in client.get_lists()] == ["list-1", "list-2"]
+    assert [lst["metaId"] for lst in client.get_lists()] == ["taskList/42_1", SYSTEM_LIST, "taskList/42_3"]
     assert fw.logins == 2
 
 
@@ -103,14 +106,25 @@ def test_malformed_answers_raise_familywall_error(body, error):
 # -- choosing the list -----------------------------------------------------
 
 def test_a_configured_list_id_skips_the_lookup(fw, monkeypatch):
-    monkeypatch.setenv("FW_LIST_ID", "list-9")
+    monkeypatch.setenv("FW_LIST_ID", "taskList/42_9")
     monkeypatch.setenv("FW_LIST_NAME", "Casa")
-    assert client.resolve_list() == ("list-9", "Casa")
+    assert client.resolve_list() == TargetList("taskList/42_9", "Casa")
     assert fw.calls == []
 
 
-def test_without_configuration_the_first_shopping_list_is_used(fw):
-    assert client.resolve_list() == ("list-1", "Spesa")
+def test_a_configured_list_id_without_a_name_is_spoken_as_the_shopping_list(fw, monkeypatch):
+    monkeypatch.setenv("FW_LIST_ID", "taskList/42_9")
+    assert client.resolve_list() == TargetList("taskList/42_9", None)
+
+
+def test_without_configuration_the_built_in_shopping_list_is_used(fw):
+    """Not the first shopping list ("Spesa settimanale"): the family's own one, with a systemId."""
+    assert client.resolve_list() == TargetList(SYSTEM_LIST, None, True)
+
+
+def test_without_a_built_in_list_the_first_shopping_list_is_used(fw):
+    fw.lists = [lst for lst in fw.lists if not lst.get("systemId")]
+    assert client.resolve_list() == TargetList("taskList/42_1", "Spesa settimanale", True)
 
 
 def test_the_resolved_list_is_remembered(fw):
@@ -121,7 +135,7 @@ def test_the_resolved_list_is_remembered(fw):
 
 def test_a_list_can_be_chosen_by_name_ignoring_case_and_spaces(fw, monkeypatch):
     monkeypatch.setenv("FW_LIST_NAME", "  LAVORI ")
-    assert client.resolve_list() == ("list-2", "Lavori")
+    assert client.resolve_list() == TargetList("taskList/42_3", "Lavori", False)
 
 
 def test_an_unknown_list_name_is_an_error(fw, monkeypatch):
@@ -139,9 +153,9 @@ def test_no_shopping_list_is_an_error(fw):
 # -- adding items ----------------------------------------------------------
 
 def test_items_are_added_one_by_one_to_the_list(fw):
-    added, name = client.add_items(["Latte", "Pane"])
-    assert (added, name) == (["Latte", "Pane"], "Spesa")
-    assert fw.created == [("list-1", "Latte"), ("list-1", "Pane")]
+    result = client.add_items(["Detersivo", "Spugne"])
+    assert (result.added, result.list_name, result.category) == (["Detersivo", "Spugne"], None, None)
+    assert fw.created == [(SYSTEM_LIST, "Detersivo"), (SYSTEM_LIST, "Spugne")]
 
 
 def test_a_failure_reports_the_items_already_added(fw):
@@ -149,4 +163,84 @@ def test_a_failure_reports_the_items_already_added(fw):
     with pytest.raises(client.FamilyWallError) as caught:
         client.add_items(["Latte", "Pane", "Uova"])
     assert caught.value.added == ["Latte"]
-    assert fw.created == [("list-1", "Latte")]
+    assert fw.created == [(SYSTEM_LIST, "Latte")]
+
+
+# -- the category FamilyWall suggests ----------------------------------------
+
+def test_each_item_goes_to_its_suggested_category(fw):
+    client.add_items(["Mozzarelle", "pane", "Fior di latte", "Pesce", "Pesci", "Detersivo"])
+    assert fw.task_categories == {
+        "Mozzarelle": "taskCategory/42_403",     # plural of a suggestion
+        "pane": "taskCategory/42_402",           # any case
+        "Fior di latte": "taskCategory/42_403",  # an alternate name
+        "Pesce": "taskCategory/42_401",          # not "Pesca", which shares its key
+        "Pesci": "",                             # could be either: no guess
+        "Detersivo": "",                         # no suggestion: uncategorized
+    }
+    (_, form, _, _), = fw.calls_to("taskgettasksuggestionswcat")
+    assert (form["tasklistType"], form["locale"]) == ("SHOPPING_LIST", "it_IT")
+
+
+def test_suggestions_follow_the_locale(fw):
+    client.add_items(["Milk", "Latte"], locale="en_US")
+    assert fw.task_categories == {"Milk": "taskCategory/42_304", "Latte": ""}
+
+
+def test_the_suggestion_catalogue_is_downloaded_once(fw):
+    client.add_items(["Latte"])
+    client.reset_session()
+    client.add_items(["Pane"])
+    assert len(fw.calls_to("taskgettasksuggestionswcat")) == 1
+
+
+def test_without_suggestions_items_are_still_added(fw):
+    fw.http_errors["taskgettasksuggestionswcat"] = 502
+    assert client.add_items(["Latte"]).added == ["Latte"]
+    assert fw.task_categories == {"Latte": ""}
+
+
+def test_a_list_that_is_not_for_shopping_gets_no_categories(fw, monkeypatch):
+    monkeypatch.setenv("FW_LIST_NAME", "Lavori")
+    result = client.add_items(["Latte"], category="Frutta")
+    assert result.category is None
+    assert fw.task_categories == {"Latte": ""}
+    assert not fw.calls_to("taskgettasksuggestionswcat")
+    assert not fw.calls_to("taskcategorysync")
+
+
+# -- the category the user asks for ---------------------------------------
+
+def test_an_existing_category_is_used_for_every_item(fw):
+    result = client.add_items(["Burro", "Mozzarella"], category="Formaggi")
+    assert (result.category, result.category_created) == ("Latte & Formaggi", False)
+    assert fw.task_categories == {"Burro": "taskCategory/42_403", "Mozzarella": "taskCategory/42_403"}
+    assert not fw.created_categories
+    assert not fw.calls_to("taskgettasksuggestionswcat")
+
+
+def test_the_familys_own_categories_can_be_chosen(fw):
+    assert client.add_items(["Aspirina"], category="Farmacia").category == "Farmaci"
+
+
+@pytest.mark.parametrize("spoken", ["Vegetables", "Urgenti"])
+def test_categories_of_other_languages_or_lists_are_not_candidates(fw, spoken):
+    assert client.add_items(["Latte"], category=spoken).category_created
+
+
+def test_a_new_category_is_created_only_when_nothing_matches(fw):
+    result = client.add_items(["Detersivo"], category="Detersivi")
+    assert (result.category, result.category_created) == ("Detersivi", True)
+    form, = fw.created_categories
+    assert form == {"name": "Detersivi", "emoji": client.NEW_CATEGORY_EMOJI,
+                    "taskListType": "SHOPPING_LIST", "tasklistId": SYSTEM_LIST,
+                    "locale": "it", "partnerScope": "Family"}
+    assert fw.task_categories["Detersivo"] == fw.categories[-1]["metaId"]
+
+
+def test_a_refused_category_adds_nothing(fw):
+    fw.http_errors["taskcategoryput"] = 500
+    with pytest.raises(client.FamilyWallError) as caught:
+        client.add_items(["Detersivo"], category="Detersivi")
+    assert caught.value.added == []
+    assert fw.created == []

@@ -39,7 +39,7 @@ Parameters:
   FamilyWallListName:
     Type: String
     Default: ""
-    Description: Exact name of the list to add to. Empty = your first shopping list.
+    Description: Exact name of the list to add to. Empty = FamilyWall's built-in shopping list.
   SplitOnAnd:
     Type: String
     Default: "true"

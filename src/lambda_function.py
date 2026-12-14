@@ -6,8 +6,8 @@ is the src/ folder: this file and the familywall_alexa package, standard library
 Environment variables:
   FW_EMAIL, FW_PASSWORD   FamilyWall credentials (required)
   FW_LIST_ID              target list ID (optional; skips the list lookup)
-  FW_LIST_NAME            exact list name (optional; default: the first
-                          list of type SHOPPING_LIST)
+  FW_LIST_NAME            exact list name (optional; default: the family's
+                          built-in shopping list)
   ALEXA_SKILL_ID          amzn1.ask.skill.... (required: other skills are rejected)
   ALEXA_USER_IDS          allowed Alexa userIds, comma separated (required;
                           rejected requests log the caller's userId)
@@ -17,7 +17,9 @@ Environment variables:
 Command line usage, to test without Alexa (reads .env from the repository root,
 see scripts/pull_env.py):
   python src/lambda_function.py list
+  python src/lambda_function.py categories
   python src/lambda_function.py add "latte, pane e uova"
+  python src/lambda_function.py add "detersivo nella categoria casa"
 """
 
 import logging
@@ -26,7 +28,7 @@ import sys
 from typing import Any
 
 from familywall_alexa import alexa, familywall
-from familywall_alexa.speech import parse_items
+from familywall_alexa.speech import parse_request
 
 # The Lambda runtime's root logger would hide INFO messages.
 logging.getLogger().setLevel(logging.INFO)
@@ -59,11 +61,17 @@ def main(argv: list[str]) -> int:
         for lst in familywall.get_lists():
             print("%-14s %-30s %s" % (lst.get("taskListType"), lst.get("name"), lst.get("metaId")))
         return 0
+    if command == "categories":
+        for cat in familywall.get_categories(familywall.DEFAULT_LOCALE):
+            print("%-30s %s" % (cat.name, cat.id))
+        return 0
     if command == "add" and len(argv) > 1:
-        items = parse_items(argv[1])
-        print("Items:", items)
-        added, name = familywall.add_items(items)
-        print("Added to '%s': %s" % (name, added))
+        items, category = parse_request(argv[1])
+        print("Items:", items, "| category:", category)
+        result = familywall.add_items(items, category=category)
+        print("Added to '%s': %s" % (result.list_name or "the shopping list", result.added))
+        if result.category:
+            print("Category: %s%s" % (result.category, " (new)" if result.category_created else ""))
         return 0
     print(__doc__)
     return 1 if command else 0

@@ -17,16 +17,20 @@ import logging
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
+from familywall_alexa import categories
+from familywall_alexa.categories import Category
 from familywall_alexa.config import env
 
 log = logging.getLogger(__name__)
 
 DEFAULT_BASE_URL = "https://api.familywall.com"
 TIMEOUT = 3  # seconds per call; Alexa allows about 8 seconds in total
-DEFAULT_LIST_NAME = "della spesa"  # spoken by Alexa ("alla lista della spesa"), hence Italian
+DEFAULT_LOCALE = "it_IT"
+SHOPPING_LIST = "SHOPPING_LIST"
+NEW_CATEGORY_EMOJI = "\U0001f3f7\ufe0f"  # label, the app's default for a new category
 
 
 class FamilyWallError(Exception):
@@ -49,9 +53,26 @@ class AuthFailed(FamilyWallError):
 
 
 @dataclass
+class TargetList:
+    id: str               # metaId, e.g. "taskList/<family>_<n>"
+    name: str | None      # None for the family's built-in shopping list
+    shopping: bool = True  # categories and suggestions only exist for shopping lists
+
+
+@dataclass
+class AddResult:
+    added: list[str]
+    list_name: str | None             # as TargetList.name
+    category: str | None = None       # the category the user asked for, as named in FamilyWall
+    category_created: bool = False    # no existing category matched, so it was created
+
+
+@dataclass
 class _State:
-    token: str | None = None                 # CSRF token of the current session
-    target_list: tuple[str, str] | None = None  # (metaId, name) of the list to add to
+    token: str | None = None                # CSRF token of the current session
+    target_list: TargetList | None = None   # the list to add to
+    # locale -> categories.build_index() of FamilyWall's suggested category numbers
+    suggestions: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
 # A "warm" Lambda reuses module state across invocations. The Alexa handler
@@ -74,9 +95,10 @@ def reset_session() -> None:
 
 
 def reset() -> None:
-    """Forget everything, the resolved list included."""
+    """Forget everything, the resolved list and suggestions included."""
     reset_session()
     _state.target_list = None
+    _state.suggestions.clear()
 
 
 def _has_cookie(name: str) -> bool:
@@ -204,10 +226,11 @@ def get_lists() -> list[dict[str, Any]]:
     return result if isinstance(result, list) else []
 
 
-def resolve_list() -> tuple[str, str]:
-    """Return (metaId, name) of the list to add to.
+def resolve_list() -> TargetList:
+    """Return the list to add to.
 
-    FW_LIST_ID skips the lookup. Otherwise the list named FW_LIST_NAME, or
+    FW_LIST_ID skips the lookup. Otherwise the list named FW_LIST_NAME, or the
+    family's built-in shopping list (the one with a systemId), or failing that
     the first list of type SHOPPING_LIST.
     """
     if _state.target_list:
@@ -215,7 +238,7 @@ def resolve_list() -> tuple[str, str]:
 
     configured_id = env("FW_LIST_ID").strip()
     if configured_id:
-        _state.target_list = (configured_id, env("FW_LIST_NAME", DEFAULT_LIST_NAME))
+        _state.target_list = TargetList(configured_id, env("FW_LIST_NAME").strip() or None)
         return _state.target_list
 
     lists = get_lists()
@@ -225,34 +248,121 @@ def resolve_list() -> tuple[str, str]:
         if not chosen:
             raise FamilyWallError("list '%s' not found" % wanted)
     else:
-        chosen = next((lst for lst in lists if lst.get("taskListType") == "SHOPPING_LIST"), None)
+        shopping = [lst for lst in lists if lst.get("taskListType") == SHOPPING_LIST]
+        chosen = next((lst for lst in shopping if lst.get("systemId")), None) \
+            or next(iter(shopping), None)
         if not chosen:
             raise FamilyWallError("no shopping list found")
 
-    _state.target_list = (str(chosen["metaId"]), str(chosen.get("name", DEFAULT_LIST_NAME)))
+    # The built-in list's name is internal ("SYS-CAT-SHOPPINGLIST"): never spoken.
+    name = None if chosen.get("systemId") else str(chosen.get("name", "")) or None
+    _state.target_list = TargetList(str(chosen["metaId"]), name,
+                                    chosen.get("taskListType") == SHOPPING_LIST)
     return _state.target_list
 
 
-def add_items(items: list[str]) -> tuple[list[str], str]:
-    """Add the items one by one. Return (added, list_name).
+def _family_id(list_id: str) -> str:
+    """"taskList/123_456" -> "123": metaIds carry the family id."""
+    return list_id.rsplit("/", 1)[-1].split("_", 1)[0]
 
-    If one fails, the exception carries the ones already added (exc.added).
+
+def _suggestion_table(locale: str) -> dict[str, str]:
+    """Item name index -> category number, from FamilyWall's catalogue of suggestions.
+
+    The catalogue is fixed per language, so a warm Lambda keeps it. Best
+    effort: if FamilyWall refuses, items are simply added without a category.
     """
-    list_id, list_name = resolve_list()
-    added: list[str] = []
+    if locale not in _state.suggestions:
+        try:
+            result = _call("taskgettasksuggestionswcat",
+                           {"tasklistType": SHOPPING_LIST, "locale": locale})
+        except AuthFailed:
+            raise
+        except FamilyWallError as exc:
+            log.warning("no category suggestions: %s", exc)
+            return {}
+        pairs: list[tuple[str, str]] = []
+        found = result.get("suggestions") if isinstance(result, dict) else None
+        for suggestion in found if isinstance(found, list) else []:
+            number = str(suggestion.get("categoryId") or "")
+            names = [suggestion.get("value"), *(suggestion.get("alternates") or [])]
+            pairs += [(n, number) for n in names if number and isinstance(n, str) and n.strip()]
+        _state.suggestions[locale] = categories.build_index(pairs)
+    return _state.suggestions[locale]
+
+
+def get_categories(locale: str) -> list[Category]:
+    """The shopping categories the user can pick: the family's own ones, and
+    the built-in ones of the given language (FamilyWall returns all languages)."""
+    result = _call("taskcategorysync")
+    found = result.get("updatedCreated") if isinstance(result, dict) else None
+    language = locale[:2]
+    cats: list[Category] = []
+    for cat in found if isinstance(found, list) else []:
+        if cat.get("taskListType") != SHOPPING_LIST:
+            continue
+        if cat.get("locale") not in (None, language):  # built-in, another language
+            continue
+        if cat.get("metaId") and cat.get("name"):
+            cats.append(Category(str(cat["metaId"]), str(cat["name"])))
+    return cats
+
+
+def create_category(name: str, list_id: str, locale: str) -> Category:
+    """Create a shopping category, the way the web app's "Manage categories" does."""
+    result = _call("taskcategoryput", {
+        "name": name,
+        "emoji": NEW_CATEGORY_EMOJI,
+        "taskListType": SHOPPING_LIST,
+        "tasklistId": list_id,
+        "locale": locale[:2],
+    })
+    if not isinstance(result, dict) or not result.get("metaId"):
+        raise FamilyWallError("taskcategoryput returned no category")
+    return Category(str(result["metaId"]), str(result.get("name") or name))
+
+
+def add_items(items: list[str], category: str | None = None,
+              locale: str = DEFAULT_LOCALE) -> AddResult:
+    """Add the items one by one, and say where they went.
+
+    With `category`, all items go to the existing category that best matches
+    it, or to a new one if none does. Without, each item goes to the category
+    FamilyWall suggests for it, if any (as when typing it in the app).
+    If one item fails, the exception carries the ones already added (exc.added).
+    """
+    target = resolve_list()
+    result = AddResult(added=[], list_name=target.name)
+    family = _family_id(target.id)
+
+    chosen_id = ""
+    suggestions: dict[str, str] = {}
+    if target.shopping and category:
+        chosen = categories.best_match(category, get_categories(locale))
+        if chosen is None:
+            chosen = create_category(category, target.id, locale)
+            result.category_created = True
+        log.info("category '%s' -> %s (%s)", category, chosen.name,
+                 "created" if result.category_created else "existing")
+        chosen_id, result.category = chosen.id, chosen.name
+    elif target.shopping:
+        suggestions = _suggestion_table(locale)
+
     for text in items:
+        number = categories.lookup(suggestions, text)
+        category_id = chosen_id or ("taskCategory/%s_%s" % (family, number) if number else "")
         try:
             # Same fields as the web app's quick-add (checked on a real account)
             _call("taskcreate2", {
-                "taskListId": list_id,
+                "taskListId": target.id,
                 "text": text,
-                "taskCategoryId": "",
+                "taskCategoryId": category_id,
                 "dueDate": "$empty",
                 "picture": "$empty",
                 "assignee": "$empty",
             })
         except FamilyWallError as exc:
-            exc.added = added
+            exc.added = result.added
             raise
-        added.append(text)
-    return added, list_name
+        result.added.append(text)
+    return result

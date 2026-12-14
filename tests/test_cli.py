@@ -8,13 +8,25 @@ import lambda_function
 def test_list_prints_every_list(fw, capsys):
     assert lambda_function.main(["list"]) == 0
     out = capsys.readouterr().out
-    assert "SHOPPING_LIST" in out and "Spesa" in out and "list-2" in out
+    assert "SHOPPING_LIST" in out and "Spesa settimanale" in out and "taskList/42_3" in out
+
+
+def test_categories_prints_the_ones_that_can_be_named(fw, capsys):
+    assert lambda_function.main(["categories"]) == 0
+    out = capsys.readouterr().out
+    assert "Latte & Formaggi" in out and "Farmaci" in out
+    assert "Fruits & Vegetables" not in out
 
 
 def test_add_parses_and_adds(fw, capsys):
     assert lambda_function.main(["add", "latte e pane"]) == 0
-    assert fw.created == [("list-1", "Latte"), ("list-1", "Pane")]
-    assert "Added to 'Spesa'" in capsys.readouterr().out
+    assert fw.created == [("taskList/42_2", "Latte"), ("taskList/42_2", "Pane")]
+    assert "Added to 'the shopping list'" in capsys.readouterr().out
+
+
+def test_add_with_a_category(fw, capsys):
+    assert lambda_function.main(["add", "burro nella categoria formaggi"]) == 0
+    assert "Category: Latte & Formaggi" in capsys.readouterr().out
 
 
 def test_no_command_prints_the_usage(capsys):

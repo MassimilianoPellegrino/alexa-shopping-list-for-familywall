@@ -8,7 +8,7 @@ from typing import Any
 
 from familywall_alexa import familywall
 from familywall_alexa.config import env
-from familywall_alexa.speech import join_items, parse_items
+from familywall_alexa.speech import join_items, parse_request, say_name
 
 log = logging.getLogger(__name__)
 
@@ -63,12 +63,12 @@ def is_authorized(event: Event) -> bool:
 
 def _handle_add(intent: dict[str, Any]) -> Response:
     slot = (intent.get("slots") or {}).get("item") or {}
-    items = parse_items(slot.get("value"))
+    items, category = parse_request(slot.get("value"))
     if not items:
         return reply("Non ho capito cosa aggiungere. Prova a dire: aggiungi latte.",
                      end=False, reprompt=ASK_AGAIN)
     try:
-        added, list_name = familywall.add_items(items)
+        result = familywall.add_items(items, category=category)
     except familywall.AuthFailed:
         log.exception("login failed")
         return reply("Non riesco ad accedere a Family Wall. Controlla email e password della skill.")
@@ -77,7 +77,13 @@ def _handle_add(intent: dict[str, Any]) -> Response:
         if exc.added:
             return reply("Ho aggiunto solo %s, poi Family Wall ha dato errore." % join_items(exc.added))
         return reply("Non sono riuscito ad aggiungere %s. Riprova tra poco." % join_items(items))
-    return reply("Ho aggiunto %s alla lista %s." % (join_items(added), list_name))
+    where = "alla lista della spesa" if result.list_name is None \
+        else "alla lista %s" % say_name(result.list_name)
+    if result.category is None:
+        return reply("Ho aggiunto %s %s." % (join_items(result.added), where))
+    kind = "nella nuova categoria" if result.category_created else "nella categoria"
+    return reply("Ho aggiunto %s %s, %s %s." % (
+        join_items(result.added), where, kind, say_name(result.category)))
 
 
 def handle(event: Event) -> Response:
@@ -99,8 +105,9 @@ def handle(event: Event) -> Response:
         if name == "AddItemIntent":
             return _handle_add(intent)
         if name == "AMAZON.HelpIntent":
-            return reply("Puoi dire: aggiungi latte e pane. "
-                         "Aggiungo gli articoli alla tua lista di Family Wall.",
+            return reply("Puoi dire: aggiungi latte e pane. Oppure: aggiungi mele "
+                         "nella categoria frutta. Aggiungo gli articoli alla tua lista "
+                         "di Family Wall.",
                          end=False, reprompt=ASK_AGAIN)
         if name in ("AMAZON.CancelIntent", "AMAZON.StopIntent", "AMAZON.NavigateHomeIntent"):
             return reply("Ok, a presto.")

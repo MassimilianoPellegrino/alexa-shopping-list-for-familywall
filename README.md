@@ -10,8 +10,9 @@ An Alexa skill that adds items to a [FamilyWall](https://www.familywall.com) sho
 
 You say *"aggiungi latte, pane e uova"* to an Echo, and a few moments later
 **Latte**, **Pane** and **Uova** appear as three separate items in the family's
-shared shopping list, on every phone. Alexa confirms with
-*"Ho aggiunto Latte, Pane e Uova alla lista Spesa."*
+shared shopping list, on every phone, each in its aisle category (*Latte &
+Formaggi*, *Panetteria*...). Alexa confirms with
+*"Ho aggiunto Latte, Pane e Uova alla lista della spesa."*
 
 The skill is Italian (it-IT); the code and the docs are in English. It is
 self-hosted: you deploy it to your own AWS account, as a private skill on your own
@@ -32,10 +33,11 @@ sequenceDiagram
     Lambda->>Lambda: check skill ID and user ID<br/>split into ["Latte", "Pane"]
     Lambda->>FW: log in (session cookies + CSRF token)
     Lambda->>FW: find the shopping list (cached)
+    Lambda->>FW: category suggestions per item (cached)
     loop each item
-        Lambda->>FW: create task
+        Lambda->>FW: create task, in its suggested category
     end
-    Lambda-->>Alexa: "Ho aggiunto Latte e Pane alla lista Spesa."
+    Lambda-->>Alexa: "Ho aggiunto Latte e Pane alla lista della spesa."
     Alexa-->>User: spoken reply
 ```
 
@@ -44,7 +46,8 @@ sequenceDiagram
 2. **The Lambda** accepts the request only if it comes from this skill and from an
    allowed Alexa account, then splits the sentence into items.
 3. **The FamilyWall client** logs in, picks the target list and creates one task per
-   item. A typical request, login included, takes about half a second, well within
+   item, in the category FamilyWall suggests for it or the one the user named.
+   A typical request, login included, takes about half a second, well within
    the 8 seconds Alexa allows.
 4. **Alexa** speaks the reply, which says exactly what was added, also when
    FamilyWall fails halfway through.
@@ -54,6 +57,18 @@ sequenceDiagram
 - **Several items per sentence.** Commas and the word *e* ("and") split items;
   duplicates are dropped and a trailing *"alla lista della spesa"* is ignored.
   Splitting on *e* can be turned off for items like *"sale e pepe"*.
+- **The family's real shopping list.** By default items go to FamilyWall's built-in
+  shopping list, not just to whichever shopping list comes first.
+- **Automatic categories.** Each item goes to the category FamilyWall's own app
+  suggests for it, as when typing it in the app: *Mozzarella* lands in *Latte &
+  Formaggi*. Items it knows nothing about stay uncategorized.
+- **Categories by voice.** *"aggiungi detersivo e spugne nella categoria casa"* puts
+  both items in *Casa*. The spoken name is matched against the existing categories,
+  built-in and the family's own: the same name, the same words up to plurals
+  (*"verdure"* → *Frutta & Verdura*), every word said found in the name
+  (*"surgelati"* → *Piatti pronti & Surgelati*), or a near miss of the speech
+  recognizer (*"formagi"*). Only when nothing matches is a new category created,
+  and Alexa says so (*"nella nuova categoria Pulizie"*).
 - **Honest replies.** Wrong credentials, FamilyWall being down and partial failures
   each get their own spoken message (*"Ho aggiunto solo Latte, poi Family Wall ha
   dato errore."*).
@@ -71,6 +86,9 @@ sequenceDiagram
 | Standard library only | Smaller deploy package, faster cold start, no supply chain to maintain. |
 | A cookie jar for every FamilyWall cookie | FamilyWall sits behind an AWS load balancer that routes requests by its `AWSALB` cookie: only the node that handled the login knows the session. |
 | A fresh session on every request | Alexa requests are minutes or days apart; a clean login is simpler and more predictable than reviving an old session. The resolved list ID is still cached while the Lambda is warm. |
+| Categories named with the word *categoria* only | *"latte in polvere"* must stay an item; only *"nella categoria …"* names a category. |
+| Conservative automatic categories | An item gets a suggested category only if its name matches a suggestion, exactly or up to plurals when that is unambiguous (*Pesce* and *Pesca* differ): a wrong aisle is worse than none. |
+| Matching by word stems, not by meaning | Lowercase, no accents, final vowels cut: predictable and dependency-free. It cannot know that *latticini* means *Latte & Formaggi*, so it creates *Latticini* instead. |
 | Fail closed on missing configuration | A forgotten setting must lock the skill, not open it. A rejected request logs the caller's user ID, which is how the owner finds the value to allow. |
 | Settings read at call time | The same code reads the Lambda's environment in production and a local `.env` file from the command line, and tests can change settings per test. |
 
@@ -80,8 +98,9 @@ sequenceDiagram
 |---|---|
 | `src/lambda_function.py` | Lambda entry point (`lambda_handler`) and a command line for local testing |
 | `src/familywall_alexa/alexa.py` | Alexa requests: authorization, intents, spoken replies |
-| `src/familywall_alexa/familywall.py` | Client for FamilyWall's private API: login, cookies, lists, items |
-| `src/familywall_alexa/speech.py` | `"latte, pane e uova"` → `["Latte", "Pane", "Uova"]` |
+| `src/familywall_alexa/familywall.py` | Client for FamilyWall's private API: login, cookies, lists, categories, suggestions, items |
+| `src/familywall_alexa/categories.py` | Matching spoken names to categories and to FamilyWall's suggestions |
+| `src/familywall_alexa/speech.py` | `"latte e pane nella categoria colazione"` → `["Latte", "Pane"]`, `"Colazione"` |
 | `src/familywall_alexa/config.py` | Settings from environment variables |
 | `skill-package/` | The skill's interaction model: invocation name, intents, sample sentences |
 | `template.yaml` | AWS SAM template: function, execution role, Alexa permission, log group |
@@ -97,11 +116,12 @@ The tests never contact FamilyWall. `tests/fake_familywall.py` is a small HTTP
 server, started inside the test run, that speaks the same protocol as the real API
 and reproduces the behaviour that matters: login cookies and CSRF token, the load
 balancer node check, expired sessions, HTML error pages, HTTP errors and rejected
-items.
+items. It also serves lists, category suggestions and categories shaped like the
+real ones, built-in categories in several languages included.
 
-The suite covers speech parsing, access control, the FamilyWall client, list
-selection, the Alexa handler end to end and the command line. It runs in about a
-second.
+The suite covers speech parsing, category matching, access control, the FamilyWall
+client, list selection, the Alexa handler end to end and the command line. It runs
+in a few seconds.
 
 ```
 python -m venv .venv
@@ -187,7 +207,7 @@ Alexa confirms, and the item appears in FamilyWall.
 
 **5. Use it.** The skill now works on every Echo of your Amazon account:
 *"Alexa, chiedi a family wall di aggiungere latte e pane"*. It stays a private
-development skill: there is nothing to publish. Items go to your first FamilyWall
+development skill: there is nothing to publish. Items go to FamilyWall's built-in
 shopping list; to use another one, set `FamilyWallListName` to its exact name.
 
 **6. Optional: deploy on every push.** In your fork, create an IAM user that may only
@@ -226,7 +246,7 @@ template they come from its parameters.
 | `ALEXA_SKILL_ID` | accept requests from this skill only (required) |
 | `ALEXA_USER_IDS` | accept requests from these Alexa users only, comma separated (required) |
 | `FW_LIST_ID` | target list ID; if missing, the list is looked up |
-| `FW_LIST_NAME` | list name, also spoken in the reply; default: the first shopping list |
+| `FW_LIST_NAME` | list name, also spoken in the reply; default: the built-in shopping list |
 | `FW_SPLIT_AND` | `true` (default): "latte e pane" becomes two items |
 | `FW_BASE_URL` | FamilyWall API address; default `https://api.familywall.com` |
 
@@ -263,6 +283,7 @@ Then talk to the real FamilyWall from the terminal:
 
 ```
 python src/lambda_function.py list                       # your lists, with type and ID
+python src/lambda_function.py categories                 # the categories that can be named
 python src/lambda_function.py add "latte, pane e uova"   # really adds the items
 ```
 
@@ -279,6 +300,8 @@ python src/lambda_function.py add "latte, pane e uova"   # really adds the items
   deployed skill.
 - **Italian only.** The interaction model and the spoken replies are it-IT.
 - **One-way.** The skill adds items; it does not read the list or remove items.
+- **Categories are for shopping lists.** On a list of another type items are added
+  without a category.
 
 ## License
 
