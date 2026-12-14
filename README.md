@@ -6,6 +6,19 @@ It runs on the AWS Lambda `FamilyWallAlexa` (Python 3.12, region `eu-north-1`).
 FamilyWall has no public API: the skill uses the web app's private calls,
 so it may break if FamilyWall changes them.
 
+## Project layout
+
+| Path | What it does |
+|---|---|
+| `lambda_function.py` | Lambda entry point (`lambda_handler`) and a command line for local testing |
+| `familywall_alexa/alexa.py` | Alexa requests: authorization, intents, spoken replies |
+| `familywall_alexa/familywall.py` | client for FamilyWall's private API: login, cookies, lists, items |
+| `familywall_alexa/speech.py` | "latte, pane e uova" → `["Latte", "Pane", "Uova"]` |
+| `familywall_alexa/config.py` | settings from environment variables |
+| `tests/` | tests, with a fake FamilyWall server |
+
+Standard library only: the deploy zip is `lambda_function.py` plus the package.
+
 ## Tests
 
 The tests run against a small fake FamilyWall server (`tests/fake_familywall.py`)
@@ -17,12 +30,15 @@ python -m venv .venv
 .venv\Scripts\activate          # Linux/macOS: source .venv/bin/activate
 pip install -r requirements-dev.txt
 ruff check .
+mypy
 pytest
 ```
 
+The code is fully type-annotated and checked with `mypy --strict`.
+
 ## Deploy
 
-GitHub Actions (`.github/workflows/deploy.yml`) runs lint and tests on every push
+GitHub Actions (`.github/workflows/deploy.yml`) runs lint, type check and tests on every push
 and pull request. A push to `main` then uploads the code to the Lambda, only if
 the tests pass. The AWS credentials are the repository secrets
 `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, which belong to the IAM user

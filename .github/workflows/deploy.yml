@@ -37,6 +37,9 @@ jobs:
       - name: Lint
         run: ruff check --output-format github .
 
+      - name: Type check
+        run: mypy
+
       - name: Tests
         run: pytest
 
@@ -57,6 +60,7 @@ jobs:
             pip install -r requirements.txt -t build
           fi
           cp lambda_function.py build/
+          cp -r familywall_alexa build/
           cd build && zip -qr ../function.zip .
 
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2

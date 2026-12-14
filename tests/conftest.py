@@ -1,6 +1,6 @@
 import pytest
 
-import lambda_function as lf
+from familywall_alexa import familywall
 from tests.fake_familywall import FakeFamilyWall
 from tests.helpers import SKILL_ID, USER_ID
 
@@ -10,27 +10,21 @@ ENV_VARS = (
 )
 
 
-def _reset_module_state():
-    lf._reset_session()
-    lf._state["list_id"] = None
-    lf._state["list_name"] = None
-
-
 @pytest.fixture(autouse=True)
 def clean_state(monkeypatch):
     """Every test starts with no configuration and no FamilyWall session."""
     for name in ENV_VARS:
         monkeypatch.delenv(name, raising=False)
-    _reset_module_state()
+    familywall.reset()
     yield
-    _reset_module_state()
+    familywall.reset()
 
 
 @pytest.fixture
 def fw(monkeypatch):
     """A running fake FamilyWall server, with valid credentials configured."""
     fake = FakeFamilyWall().start()
-    monkeypatch.setattr(lf, "BASE_URL", fake.url)
+    monkeypatch.setenv("FW_BASE_URL", fake.url)
     monkeypatch.setenv("FW_EMAIL", fake.email)
     monkeypatch.setenv("FW_PASSWORD", fake.password)
     yield fake
