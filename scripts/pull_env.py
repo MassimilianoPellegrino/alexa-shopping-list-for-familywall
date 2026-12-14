@@ -29,7 +29,8 @@ def find_aws():
         return found
     candidates = []
     if os.environ.get("LOCALAPPDATA"):  # per-user install
-        candidates.append(pathlib.Path(os.environ["LOCALAPPDATA"], "Programs", "Amazon", "AWSCLIV2", "aws.exe"))
+        candidates.append(
+            pathlib.Path(os.environ["LOCALAPPDATA"], "Programs", "Amazon", "AWSCLIV2", "aws.exe"))
     if os.environ.get("ProgramFiles"):  # machine-wide install
         candidates.append(pathlib.Path(os.environ["ProgramFiles"], "Amazon", "AWSCLIV2", "aws.exe"))
     for candidate in candidates:

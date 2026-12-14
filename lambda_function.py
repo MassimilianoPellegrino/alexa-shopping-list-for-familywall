@@ -120,7 +120,8 @@ def _post(endpoint, fields, authed=True):
         if not _state["token"] or not _has_cookie("JSESSIONID"):
             raise SessionExpired("no session")
         headers["tokencsrf"] = _state["token"]
-    req = urllib.request.Request(
+    # The URL is always BASE_URL (https by default) + a fixed endpoint name.
+    req = urllib.request.Request(  # noqa: S310
         "%s/api/%s" % (BASE_URL, endpoint),
         data=urllib.parse.urlencode(form).encode("utf-8"),
         headers=headers,
@@ -252,16 +253,16 @@ def resolve_list():
 
     if wanted:
         chosen = next(
-            (l for l in lists
-             if str(l.get("name", "")).strip().lower() == wanted),
+            (lst for lst in lists
+             if str(lst.get("name", "")).strip().lower() == wanted),
             None
         )
         if not chosen:
             raise FamilyWallError("list '%s' not found" % wanted)
     else:
         chosen = next(
-            (l for l in lists
-             if l.get("taskListType") == "SHOPPING_LIST"),
+            (lst for lst in lists
+             if lst.get("taskListType") == "SHOPPING_LIST"),
             None
         )
         if not chosen:
@@ -303,8 +304,9 @@ def add_items(items):
 # --------------------------------------------------------------------------
 
 # Strips a trailing "alla lista della spesa", "nella mia lista", "in spesa"...
+# Also when it is all that was said, so it never becomes an item itself.
 _TRAILING = re.compile(
-    r"\s+(?:alla|nella|sulla|in)\s+(?:mia\s+)?(?:lista(?:\s+della\s+spesa)?|spesa)\s*$",
+    r"(?:^|\s+)(?:alla|nella|sulla|in)\s+(?:mia\s+)?(?:lista(?:\s+della\s+spesa)?|spesa)\s*$",
     re.IGNORECASE,
 )
 
@@ -411,7 +413,8 @@ def lambda_handler(event, context=None):
         if name == "AddItemIntent":
             return _handle_add(intent)
         if name == "AMAZON.HelpIntent":
-            return _reply("Puoi dire: aggiungi latte e pane. Aggiungo gli articoli alla tua lista di Family Wall.",
+            return _reply("Puoi dire: aggiungi latte e pane. "
+                          "Aggiungo gli articoli alla tua lista di Family Wall.",
                           end=False, reprompt="Cosa vuoi aggiungere?")
         if name in ("AMAZON.CancelIntent", "AMAZON.StopIntent", "AMAZON.NavigateHomeIntent"):
             return _reply("Ok, a presto.")
@@ -428,8 +431,8 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "list":
-        for l in get_lists():
-            print("%-14s %-30s %s" % (l.get("taskListType"), l.get("name"), l.get("metaId")))
+        for lst in get_lists():
+            print("%-14s %-30s %s" % (lst.get("taskListType"), lst.get("name"), lst.get("metaId")))
     elif cmd == "add" and len(sys.argv) > 2:
         items = parse_items(sys.argv[2])
         print("Items:", items)

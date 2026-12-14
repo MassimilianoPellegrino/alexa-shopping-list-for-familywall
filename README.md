@@ -6,10 +6,25 @@ It runs on the AWS Lambda `FamilyWallAlexa` (Python 3.12, region `eu-north-1`).
 FamilyWall has no public API: the skill uses the web app's private calls,
 so it may break if FamilyWall changes them.
 
+## Tests
+
+The tests run against a small fake FamilyWall server (`tests/fake_familywall.py`)
+that reproduces the real behaviour that matters, including the load balancer
+cookie that caused the original "NOAUTHENT" bug. They never contact FamilyWall.
+
+```
+python -m venv .venv
+.venv\Scripts\activate          # Linux/macOS: source .venv/bin/activate
+pip install -r requirements-dev.txt
+ruff check .
+pytest
+```
+
 ## Deploy
 
-Every push to `main` uploads the code to the Lambda through GitHub Actions
-(`.github/workflows/deploy.yml`). The AWS credentials are the repository secrets
+GitHub Actions (`.github/workflows/deploy.yml`) runs lint and tests on every push
+and pull request. A push to `main` then uploads the code to the Lambda, only if
+the tests pass. The AWS credentials are the repository secrets
 `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, which belong to the IAM user
 `github-deploy-familywall`. That user can only update this Lambda's code.
 
