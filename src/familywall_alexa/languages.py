@@ -1,0 +1,117 @@
+"""Everything that depends on the language of the request: Italian and English.
+
+Alexa sends the locale of every request ("it-IT", "en-US", "en-GB"...). The
+language picks how a sentence is split into items and a category, and the
+sentences Alexa speaks. The replies are in Italian and English on purpose:
+they are what the user hears.
+"""
+
+import re
+from dataclasses import dataclass
+
+DEFAULT_LOCALE = "it-IT"
+
+
+@dataclass(frozen=True)
+class Language:
+    code: str                 # "it", "en": also FamilyWall's category language
+    conjunction: str          # splits items ("latte e pane") and joins them back
+    trailing: re.Pattern[str]  # a trailing "to the shopping list", to drop
+    category: re.Pattern[str]  # groups: items, name (and before, for "the X category")
+    # Replies. {items}, {where}, {name}, {category} are filled in.
+    launch: str
+    ask_again: str
+    help: str
+    goodbye: str
+    not_understood: str
+    nothing_to_add: str
+    not_authorized: str
+    login_failed: str
+    partly_added: str
+    not_added: str
+    added: str
+    added_in_category: str
+    added_in_new_category: str
+    to_shopping_list: str
+    to_named_list: str
+
+
+ITALIAN = Language(
+    code="it",
+    conjunction="e",
+    # "alla lista della spesa", "nella mia lista", "in spesa"... Also when it is
+    # all that was said, so it never becomes an item itself.
+    trailing=re.compile(
+        r"(?:^|\s+)(?:alla|nella|sulla|in)\s+(?:mia\s+)?(?:lista(?:\s+della\s+spesa)?|spesa)\s*$",
+        re.IGNORECASE,
+    ),
+    # "... nella categoria latticini", "... in categoria casa", "... sotto la categoria frutta"
+    category=re.compile(
+        r"^(?P<items>.*?)(?:^|\s+)(?:nella|alla|nel|in|sotto(?:\s+la)?|per\s+la)\s+"
+        r"categoria(?:\s+(?P<name>.*?))?\s*$",
+        re.IGNORECASE,
+    ),
+    launch="Dimmi cosa aggiungere alla lista, per esempio: aggiungi latte.",
+    ask_again="Cosa vuoi aggiungere?",
+    help="Puoi dire: aggiungi latte e pane. Oppure: aggiungi mele nella categoria frutta. "
+         "Aggiungo gli articoli alla tua lista di Family Wall.",
+    goodbye="Ok, a presto.",
+    not_understood="Non ho capito. Prova a dire: aggiungi latte.",
+    nothing_to_add="Non ho capito cosa aggiungere. Prova a dire: aggiungi latte.",
+    not_authorized="Questa skill non e' autorizzata.",
+    login_failed="Non riesco ad accedere a Family Wall. Controlla email e password della skill.",
+    partly_added="Ho aggiunto solo {items}, poi Family Wall ha dato errore.",
+    not_added="Non sono riuscito ad aggiungere {items}. Riprova tra poco.",
+    added="Ho aggiunto {items} {where}.",
+    added_in_category="Ho aggiunto {items} {where}, nella categoria {category}.",
+    added_in_new_category="Ho aggiunto {items} {where}, nella nuova categoria {category}.",
+    to_shopping_list="alla lista della spesa",
+    to_named_list="alla lista {name}",
+)
+
+ENGLISH = Language(
+    code="en",
+    conjunction="and",
+    # "to the shopping list", "on my list", "to my grocery list"...
+    trailing=re.compile(
+        r"(?:^|\s+)(?:to|on|onto|in)\s+(?:my\s+|the\s+)?"
+        r"(?:(?:shopping|grocery)\s+list|list|shopping)\s*$",
+        re.IGNORECASE,
+    ),
+    # "... to the dairy category", "... in category dairy", "... under the category home".
+    # The items part is greedy, so the last "to"/"in"... starts the category:
+    # "cheese on toast to the dairy category".
+    category=re.compile(
+        r"^(?P<items>.*)(?:^|\s+)(?:in|into|to|under|on)\s+(?:the\s+)?"
+        r"(?:category(?:\s+(?P<name>.*?))?|(?P<before>.+?)\s+category)\s*$",
+        re.IGNORECASE,
+    ),
+    launch="Tell me what to add to the list, for example: add milk.",
+    ask_again="What would you like to add?",
+    help="You can say: add milk and bread. Or: add apples to the fruit category. "
+         "I add the items to your Family Wall list.",
+    goodbye="Okay, see you soon.",
+    not_understood="Sorry, I didn't get that. Try saying: add milk.",
+    nothing_to_add="I didn't catch what to add. Try saying: add milk.",
+    not_authorized="This skill is not authorized.",
+    login_failed="I can't sign in to Family Wall. Check the skill's email and password.",
+    partly_added="I only added {items}, then Family Wall returned an error.",
+    not_added="I couldn't add {items}. Please try again in a moment.",
+    added="I added {items} {where}.",
+    added_in_category="I added {items} {where}, in the {category} category.",
+    added_in_new_category="I added {items} {where}, in the new {category} category.",
+    to_shopping_list="to the shopping list",
+    to_named_list="to the {name} list",
+)
+
+LANGUAGES = {lang.code: lang for lang in (ITALIAN, ENGLISH)}
+
+
+def for_locale(locale: str | None) -> Language:
+    """The language of an Alexa locale: Italian for it-*, English for everything else."""
+    return LANGUAGES.get((locale or DEFAULT_LOCALE)[:2].lower(), ENGLISH)
+
+
+def familywall_locale(locale: str | None) -> str:
+    """Alexa's "en-GB" is FamilyWall's "en_GB"."""
+    return (locale or DEFAULT_LOCALE).replace("-", "_")

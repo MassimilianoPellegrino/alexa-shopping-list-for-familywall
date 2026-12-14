@@ -70,6 +70,7 @@ class FakeFamilyWall:
                 {"value": "Pesce", "categoryId": "401", "alternates": []},
             ],
             "en_US": [{"value": "Milk", "categoryId": "304", "alternates": []}],
+            "en_GB": [{"value": "Milk", "categoryId": "304", "alternates": []}],
         }
         self.categories = [
             _category(400, "Frutta & Verdura", "it"),
@@ -77,6 +78,8 @@ class FakeFamilyWall:
             _category(403, "Latte & Formaggi", "it"),
             _category(404, "Piatti pronti & Surgelati", "it"),
             _category(300, "Fruits & Vegetables", "en"),
+            _category(304, "Dairy & Eggs", "en"),
+            _category(316, "Household", "en"),
             _category(9001, "Farmaci"),
             {"metaId": "taskCategory/42_9002", "name": "Urgenti", "taskListType": "TODOS"},
         ]

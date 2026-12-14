@@ -1,6 +1,7 @@
 """Alexa request handling, on the raw JSON (no SDK).
 
-The sentences Alexa speaks are Italian on purpose: the skill is it-IT.
+Each request carries its locale: the replies and the parsing follow it
+(see languages.py).
 """
 
 import logging
@@ -8,14 +9,13 @@ from typing import Any
 
 from familywall_alexa import familywall
 from familywall_alexa.config import env
+from familywall_alexa.languages import Language, familywall_locale, for_locale
 from familywall_alexa.speech import join_items, parse_request, say_name
 
 log = logging.getLogger(__name__)
 
 Event = dict[str, Any]
 Response = dict[str, Any]
-
-ASK_AGAIN = "Cosa vuoi aggiungere?"
 
 
 def reply(text: str, end: bool = True, reprompt: str | None = None) -> Response:
@@ -61,55 +61,58 @@ def is_authorized(event: Event) -> bool:
     return True
 
 
-def _handle_add(intent: dict[str, Any]) -> Response:
+def _ask(text: str, lang: Language) -> Response:
+    """A reply that keeps the microphone open for what to add."""
+    return reply(text, end=False, reprompt=lang.ask_again)
+
+
+def _handle_add(intent: dict[str, Any], locale: str | None, lang: Language) -> Response:
     slot = (intent.get("slots") or {}).get("item") or {}
-    items, category = parse_request(slot.get("value"))
+    items, category = parse_request(slot.get("value"), lang)
     if not items:
-        return reply("Non ho capito cosa aggiungere. Prova a dire: aggiungi latte.",
-                     end=False, reprompt=ASK_AGAIN)
+        return _ask(lang.nothing_to_add, lang)
     try:
-        result = familywall.add_items(items, category=category)
+        result = familywall.add_items(items, category=category, locale=familywall_locale(locale))
     except familywall.AuthFailed:
         log.exception("login failed")
-        return reply("Non riesco ad accedere a Family Wall. Controlla email e password della skill.")
+        return reply(lang.login_failed)
     except familywall.FamilyWallError as exc:
         log.exception("FamilyWall error")
         if exc.added:
-            return reply("Ho aggiunto solo %s, poi Family Wall ha dato errore." % join_items(exc.added))
-        return reply("Non sono riuscito ad aggiungere %s. Riprova tra poco." % join_items(items))
-    where = "alla lista della spesa" if result.list_name is None \
-        else "alla lista %s" % say_name(result.list_name)
+            return reply(lang.partly_added.format(items=join_items(exc.added, lang)))
+        return reply(lang.not_added.format(items=join_items(items, lang)))
+
+    where = lang.to_shopping_list if result.list_name is None \
+        else lang.to_named_list.format(name=say_name(result.list_name, lang))
+    added = join_items(result.added, lang)
     if result.category is None:
-        return reply("Ho aggiunto %s %s." % (join_items(result.added), where))
-    kind = "nella nuova categoria" if result.category_created else "nella categoria"
-    return reply("Ho aggiunto %s %s, %s %s." % (
-        join_items(result.added), where, kind, say_name(result.category)))
+        return reply(lang.added.format(items=added, where=where))
+    template = lang.added_in_new_category if result.category_created else lang.added_in_category
+    return reply(template.format(items=added, where=where,
+                                 category=say_name(result.category, lang)))
 
 
 def handle(event: Event) -> Response:
+    request = event.get("request", {})
+    locale = request.get("locale")
+    lang = for_locale(locale)
     if not is_authorized(event):
-        return reply("Questa skill non e' autorizzata.")
+        return reply(lang.not_authorized)
 
     # Don't reuse FamilyWall sessions across Alexa invocations
     familywall.reset_session()
 
-    request = event.get("request", {})
     request_type = request.get("type")
-
     if request_type == "LaunchRequest":
-        return reply("Dimmi cosa aggiungere alla lista, per esempio: aggiungi latte.",
-                     end=False, reprompt=ASK_AGAIN)
+        return _ask(lang.launch, lang)
     if request_type == "IntentRequest":
         intent = request.get("intent", {})
         name = intent.get("name")
         if name == "AddItemIntent":
-            return _handle_add(intent)
+            return _handle_add(intent, locale, lang)
         if name == "AMAZON.HelpIntent":
-            return reply("Puoi dire: aggiungi latte e pane. Oppure: aggiungi mele "
-                         "nella categoria frutta. Aggiungo gli articoli alla tua lista "
-                         "di Family Wall.",
-                         end=False, reprompt=ASK_AGAIN)
+            return _ask(lang.help, lang)
         if name in ("AMAZON.CancelIntent", "AMAZON.StopIntent", "AMAZON.NavigateHomeIntent"):
-            return reply("Ok, a presto.")
-        return reply("Non ho capito. Prova a dire: aggiungi latte.", end=False, reprompt=ASK_AGAIN)
+            return reply(lang.goodbye)
+        return _ask(lang.not_understood, lang)
     return {"version": "1.0", "response": {}}  # SessionEndedRequest etc.

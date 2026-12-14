@@ -17,9 +17,11 @@ Environment variables:
 Command line usage, to test without Alexa (reads .env from the repository root,
 see scripts/pull_env.py):
   python src/lambda_function.py list
-  python src/lambda_function.py categories
+  python src/lambda_function.py categories [LOCALE]
   python src/lambda_function.py add "latte, pane e uova"
   python src/lambda_function.py add "detersivo nella categoria casa"
+  python src/lambda_function.py add "soap to the household category" en-US
+LOCALE is an Alexa locale, it-IT by default.
 """
 
 import logging
@@ -28,6 +30,7 @@ import sys
 from typing import Any
 
 from familywall_alexa import alexa, familywall
+from familywall_alexa.languages import DEFAULT_LOCALE, familywall_locale, for_locale
 from familywall_alexa.speech import parse_request
 
 # The Lambda runtime's root logger would hide INFO messages.
@@ -62,13 +65,15 @@ def main(argv: list[str]) -> int:
             print("%-14s %-30s %s" % (lst.get("taskListType"), lst.get("name"), lst.get("metaId")))
         return 0
     if command == "categories":
-        for cat in familywall.get_categories(familywall.DEFAULT_LOCALE):
+        locale = argv[1] if len(argv) > 1 else DEFAULT_LOCALE
+        for cat in familywall.get_categories(familywall_locale(locale)):
             print("%-30s %s" % (cat.name, cat.id))
         return 0
     if command == "add" and len(argv) > 1:
-        items, category = parse_request(argv[1])
+        locale = argv[2] if len(argv) > 2 else DEFAULT_LOCALE
+        items, category = parse_request(argv[1], for_locale(locale))
         print("Items:", items, "| category:", category)
-        result = familywall.add_items(items, category=category)
+        result = familywall.add_items(items, category=category, locale=familywall_locale(locale))
         print("Added to '%s': %s" % (result.list_name or "the shopping list", result.added))
         if result.category:
             print("Category: %s%s" % (result.category, " (new)" if result.category_created else ""))

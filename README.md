@@ -14,7 +14,8 @@ shared shopping list, on every phone, each in its aisle category (*Latte &
 Formaggi*, *Panetteria*...). Alexa confirms with
 *"Ho aggiunto Latte, Pane e Uova alla lista della spesa."*
 
-The skill is Italian (it-IT); the code and the docs are in English. It is
+The skill speaks Italian and English (*"Alexa, ask family wall to add milk and
+bread"*); the code and the docs are in English. It is
 self-hosted: you deploy it to your own AWS account, as a private skill on your own
 Alexa account, with your own FamilyWall credentials. See [Deploy your own](#deploy-your-own).
 
@@ -54,16 +55,22 @@ sequenceDiagram
 
 ## Features
 
-- **Several items per sentence.** Commas and the word *e* ("and") split items;
-  duplicates are dropped and a trailing *"alla lista della spesa"* is ignored.
-  Splitting on *e* can be turned off for items like *"sale e pepe"*.
+- **Italian and English.** Each request carries its locale (it-IT, en-US, en-GB...):
+  the parsing, the replies and FamilyWall's suggestions and categories follow it,
+  so *"yogurt to the dairy category"* lands in *Dairy & Eggs* and *"yogurt nella
+  categoria latticini"* in *Latte & Formaggi*.
+- **Several items per sentence.** Commas and the word *e* / *and* split items;
+  duplicates are dropped and a trailing *"alla lista della spesa"* / *"to my
+  shopping list"* is ignored. Splitting on *e* / *and* can be turned off for items
+  like *"sale e pepe"*.
 - **The family's real shopping list.** By default items go to FamilyWall's built-in
   shopping list, not just to whichever shopping list comes first.
 - **Automatic categories.** Each item goes to the category FamilyWall's own app
   suggests for it, as when typing it in the app: *Mozzarella* lands in *Latte &
   Formaggi*. Items it knows nothing about stay uncategorized.
-- **Categories by voice.** *"aggiungi detersivo e spugne nella categoria casa"* puts
-  both items in *Casa*. The spoken name is matched against the existing categories,
+- **Categories by voice.** *"aggiungi detersivo e spugne nella categoria casa"* (in
+  English *"add soap and sponges to the household category"*) puts both items in
+  *Casa* (*Household*). The spoken name is matched against the existing categories,
   built-in and the family's own: the same name, the same words up to plurals
   (*"verdure"* → *Frutta & Verdura*), every word said found in the name
   (*"surgelati"* → *Piatti pronti & Surgelati*), or a near miss of the speech
@@ -88,7 +95,8 @@ sequenceDiagram
 | Standard library only | Smaller deploy package, faster cold start, no supply chain to maintain. |
 | A cookie jar for every FamilyWall cookie | FamilyWall sits behind an AWS load balancer that routes requests by its `AWSALB` cookie: only the node that handled the login knows the session. |
 | A fresh session on every request | Alexa requests are minutes or days apart; a clean login is simpler and more predictable than reviving an old session. The resolved list ID is still cached while the Lambda is warm. |
-| Categories named with the word *categoria* only | *"latte in polvere"* must stay an item; only *"nella categoria …"* names a category. |
+| Categories named with the word *categoria* / *category* only | *"latte in polvere"* or *"milk in a bottle"* must stay an item; only *"nella categoria …"* / *"to the … category"* names a category. |
+| One table per language | Parsing rules and replies for each language live together in `languages.py`; adding a language means one more entry there, an interaction model and its synonyms. |
 | Conservative automatic categories | An item gets a suggested category only if its name matches a suggestion, exactly or up to plurals when that is unambiguous (*Pesce* and *Pesca* differ): a wrong aisle is worse than none. |
 | Matching by word stems, plus a synonym table | Lowercase, no accents, final vowels cut: predictable and dependency-free. Meaning comes from a hand-written synonym list per built-in category, tried only after the real names, so the family's own categories always win. A test checks that every synonym leads back to its own category. |
 | No AI model for matching | It would understand any word, but at a cost per request, extra latency and an API key in the Lambda, for a dozen categories. |
@@ -105,8 +113,9 @@ sequenceDiagram
 | `src/familywall_alexa/categories.py` | Matching spoken names to categories and to FamilyWall's suggestions |
 | `src/familywall_alexa/synonyms.py` | Everyday names of FamilyWall's built-in categories, Italian and English |
 | `src/familywall_alexa/speech.py` | `"latte e pane nella categoria colazione"` → `["Latte", "Pane"]`, `"Colazione"` |
+| `src/familywall_alexa/languages.py` | Per-language parsing rules and spoken replies: Italian and English |
 | `src/familywall_alexa/config.py` | Settings from environment variables |
-| `skill-package/` | The skill's interaction model: invocation name, intents, sample sentences |
+| `skill-package/` | The skill's interaction models (it-IT, en-US, en-GB): invocation name, intents, sample sentences |
 | `template.yaml` | AWS SAM template: function, execution role, Alexa permission, log group |
 | `tests/` | Tests, with a fake FamilyWall server |
 | `scripts/pull_env.py` | Copies the Lambda's settings into a local `.env` file |
@@ -167,12 +176,15 @@ the [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/lates
 and Python 3.12 instead.
 
 **1. Create the skill.** In the [Alexa Developer Console](https://developer.amazon.com/alexa/console/ask),
-create a skill: primary locale **Italian (IT)**, a **Custom** model, hosting
-**Provision your own**, starting from scratch. Open **Build → Interaction Model →
-JSON Editor**, paste [`skill-package/interactionModels/custom/it-IT.json`](skill-package/interactionModels/custom/it-IT.json),
-then **Save** and **Build**. The invocation name is `family wall`; change
-`invocationName` before saving if you want another one. Copy the skill ID from the
-skills list (**Copy Skill ID**).
+create a skill: primary locale **Italian (IT)** or **English (US)** / **English
+(UK)**, a **Custom** model, hosting **Provision your own**, starting from scratch.
+Open **Build → Interaction Model → JSON Editor**, paste the model of that language
+from [`skill-package/interactionModels/custom/`](skill-package/interactionModels/custom/)
+(`it-IT.json`, `en-US.json` or `en-GB.json`), then **Save** and **Build**. For a
+second language, add it from the language menu at the top of the **Build** tab and
+paste its model the same way: the same backend serves every language. The
+invocation name is `family wall`; change `invocationName` before saving if you want
+another one. Copy the skill ID from the skills list (**Copy Skill ID**).
 
 **2. Deploy the backend.** From the repository folder:
 
@@ -194,9 +206,10 @@ small S3 bucket of its own, where it uploads the code. At the end it prints
 ARN**, paste `FunctionArn` in **Default Region**, then **Save**.
 
 **4. Allow yourself.** In the **Test** tab, switch testing from **Off** to
-**Development**, then type *"apri family wall"* (or your invocation name). The skill
-answers *"Questa skill non è autorizzata"*: that is the fail-closed check, since no
-user is allowed yet. Your Alexa user ID is now in the logs:
+**Development**, then type *"apri family wall"* (in English *"open family wall"*, or
+your invocation name). The skill answers *"Questa skill non è autorizzata"* (*"This
+skill is not authorized"*): that is the fail-closed check, since no user is allowed
+yet. Your Alexa user ID is now in the logs:
 
 ```
 aws logs tail /aws/lambda/FamilyWallAlexa --since 10m
@@ -206,11 +219,13 @@ The rejected request's line ends with `userId amzn1.ask.account....`: copy that 
 (it is long, and different for every skill). Run `sam deploy --guided` again: it
 proposes your previous answers, so press Enter to keep them, paste the ID as
 `AlexaUserIds` (several IDs: comma separated), and enter the password again: SAM
-does not save it. Then ask *"chiedi a family wall di aggiungere latte"* in the **Test** tab:
-Alexa confirms, and the item appears in FamilyWall.
+does not save it. Then ask *"chiedi a family wall di aggiungere latte"* (*"ask family
+wall to add milk"*) in the **Test** tab: Alexa confirms, and the item appears in
+FamilyWall.
 
 **5. Use it.** The skill now works on every Echo of your Amazon account:
-*"Alexa, chiedi a family wall di aggiungere latte e pane"*. It stays a private
+*"Alexa, chiedi a family wall di aggiungere latte e pane"*, *"Alexa, ask family wall
+to add milk and bread"*. It stays a private
 development skill: there is nothing to publish. Items go to FamilyWall's built-in
 shopping list; to use another one, set `FamilyWallListName` to its exact name.
 
@@ -302,7 +317,11 @@ python src/lambda_function.py add "latte, pane e uova"   # really adds the items
   at your own risk.
 - **One household per deployment.** One FamilyWall account and one list for each
   deployed skill.
-- **Italian only.** The interaction model and the spoken replies are it-IT.
+- **Italian and English only.** Other languages need their own entry in
+  `languages.py`, an interaction model and synonyms.
+- **The skill must be named.** Since July 2024 Alexa no longer lets skills receive
+  what is said to Alexa's own shopping list, so a sentence must mention the skill
+  (*"chiedi a family wall…"*, *"ask family wall…"*) or open it first.
 - **One-way.** The skill adds items; it does not read the list or remove items.
 - **Categories are for shopping lists.** On a list of another type items are added
   without a category.
@@ -314,4 +333,5 @@ python src/lambda_function.py add "latte, pane e uova"   # really adds the items
 ## Conventions
 
 Everything in this repository (code, comments, docs, commit messages) is in English.
-The only exception is what Alexa says to the user, which is Italian because the skill is it-IT.
+The only exception is what Alexa says to the user, in each language the skill speaks
+(`src/familywall_alexa/languages.py`).

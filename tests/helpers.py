@@ -14,15 +14,22 @@ def alexa_event(request, skill_id=SKILL_ID, user_id=USER_ID):
     }
 
 
-def launch(**kwargs):
-    return alexa_event({"type": "LaunchRequest"}, **kwargs)
+def _with_locale(request, locale):
+    if locale:
+        request["locale"] = locale
+    return request
 
 
-def intent(name, item=None, **kwargs):
+def launch(locale=None, **kwargs):
+    return alexa_event(_with_locale({"type": "LaunchRequest"}, locale), **kwargs)
+
+
+def intent(name, item=None, locale=None, **kwargs):
     slots = {}
     if item is not None:
         slots["item"] = {"name": "item", "value": item}
-    return alexa_event({"type": "IntentRequest", "intent": {"name": name, "slots": slots}}, **kwargs)
+    request = {"type": "IntentRequest", "intent": {"name": name, "slots": slots}}
+    return alexa_event(_with_locale(request, locale), **kwargs)
 
 
 def speech(response):

@@ -29,7 +29,7 @@ log = logging.getLogger(__name__)
 
 DEFAULT_BASE_URL = "https://api.familywall.com"
 TIMEOUT = 3  # seconds per call; Alexa allows about 8 seconds in total
-DEFAULT_LOCALE = "it_IT"
+DEFAULT_LOCALE = "it_IT"  # FamilyWall's form of a locale
 SHOPPING_LIST = "SHOPPING_LIST"
 NEW_CATEGORY_EMOJI = "\U0001f3f7\ufe0f"  # label, the app's default for a new category
 

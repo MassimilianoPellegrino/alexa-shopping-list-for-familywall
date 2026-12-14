@@ -1,5 +1,6 @@
 import pytest
 
+from familywall_alexa.languages import ENGLISH
 from familywall_alexa.speech import join_items, parse_items, parse_request, say_name
 
 
@@ -82,3 +83,46 @@ def test_an_empty_category_name_is_no_category():
 
 def test_ampersands_are_read_as_e():
     assert say_name("Carne & Pesce") == "Carne e Pesce"
+
+
+# -- English ---------------------------------------------------------------
+
+def test_english_splits_on_commas_and_the_word_and():
+    assert parse_items("milk, bread and eggs to my shopping list", ENGLISH) == ["Milk", "Bread", "Eggs"]
+
+
+@pytest.mark.parametrize("spoken", [
+    "milk to the list", "milk on my list", "milk to my grocery list", "milk to the shopping list",
+])
+def test_english_strips_a_trailing_list_phrase(spoken):
+    assert parse_items(spoken, ENGLISH) == ["Milk"]
+
+
+@pytest.mark.parametrize("spoken", [
+    "milk and butter to the dairy category",
+    "milk and butter in the dairy category",
+    "milk and butter in category dairy",
+    "milk and butter under the category dairy",
+    "milk and butter to the dairy category on my shopping list",
+])
+def test_english_category_forms(spoken):
+    assert parse_request(spoken, ENGLISH) == (["Milk", "Butter"], "Dairy")
+
+
+def test_english_the_last_preposition_starts_the_category():
+    assert parse_request("cheese on toast to the snacks category", ENGLISH) == (
+        ["Cheese on toast"], "Snacks")
+
+
+def test_english_without_a_category():
+    assert parse_request("milk in a bottle", ENGLISH) == (["Milk in a bottle"], None)
+
+
+def test_english_split_on_and_can_be_turned_off(monkeypatch):
+    monkeypatch.setenv("FW_SPLIT_AND", "false")
+    assert parse_items("salt and pepper, milk", ENGLISH) == ["Salt and pepper", "Milk"]
+
+
+def test_english_joins_and_reads_names():
+    assert join_items(["Milk", "Bread", "Eggs"], ENGLISH) == "Milk, Bread and Eggs"
+    assert say_name("Dairy & Eggs", ENGLISH) == "Dairy and Eggs"

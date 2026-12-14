@@ -102,3 +102,55 @@ def test_a_partial_failure_says_what_was_added(fw):
     response = lambda_handler(intent("AddItemIntent", item="latte, pane e uova"))
     assert speech(response) == "Ho aggiunto solo Latte, poi Family Wall ha dato errore."
     assert fw.created == [("taskList/42_2", "Latte")]
+
+
+# -- English ---------------------------------------------------------------
+
+def test_english_launch_and_help():
+    assert speech(lambda_handler(launch(locale="en-US"))).startswith("Tell me what to add")
+    response = lambda_handler(intent("AMAZON.HelpIntent", locale="en-GB"))
+    assert "add apples to the fruit category" in speech(response)
+    assert ends_session(response) is False
+
+
+def test_english_adding_items_uses_english_suggestions(fw):
+    response = lambda_handler(intent("AddItemIntent", item="milk and soap to my shopping list",
+                                     locale="en-US"))
+    assert speech(response) == "I added Milk and Soap to the shopping list."
+    assert fw.task_categories == {"Milk": "taskCategory/42_304", "Soap": ""}
+    (_, form, _, _), = fw.calls_to("taskgettasksuggestionswcat")
+    assert form["locale"] == "en_US"
+
+
+def test_english_existing_category(fw):
+    response = lambda_handler(intent("AddItemIntent", item="yogurt to the dairy category",
+                                     locale="en-GB"))
+    assert speech(response) == ("I added Yogurt to the shopping list, "
+                                "in the Dairy and Eggs category.")
+
+
+def test_english_categories_are_english_ones(fw):
+    """"Frutta & Verdura" is Italian: an English "vegetables" must not land there."""
+    response = lambda_handler(intent("AddItemIntent", item="carrots to the vegetables category",
+                                     locale="en-US"))
+    assert speech(response).endswith("in the Fruits and Vegetables category.")
+
+
+def test_english_new_category(fw):
+    response = lambda_handler(intent("AddItemIntent", item="candles to the gifts category",
+                                     locale="en-US"))
+    assert speech(response) == ("I added Candles to the shopping list, "
+                                "in the new Gifts category.")
+    form, = fw.created_categories
+    assert form["locale"] == "en"
+
+
+def test_english_errors(fw, monkeypatch):
+    fw.reject_texts = {"Bread"}
+    response = lambda_handler(intent("AddItemIntent", item="milk, bread and eggs", locale="en-US"))
+    assert speech(response) == "I only added Milk, then Family Wall returned an error."
+
+
+def test_english_unauthorized(monkeypatch):
+    monkeypatch.setenv("ALEXA_USER_IDS", "amzn1.ask.account.someone-else")
+    assert speech(lambda_handler(launch(locale="en-US"))) == "This skill is not authorized."
