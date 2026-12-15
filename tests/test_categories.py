@@ -2,8 +2,8 @@
 
 import pytest
 
-from familywall_alexa.categories import Category, best_match, build_index, key, lookup, normalize
-from familywall_alexa.synonyms import SYNONYMS
+from app.categories import Category, best_match, build_index, key, lookup, normalize
+from app.synonyms import SYNONYMS
 
 CATEGORIES = [
     Category("c/400", "Frutta & Verdura"),

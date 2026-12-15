@@ -2,8 +2,8 @@
 
 import pytest
 
-from familywall_alexa import familywall as client
-from familywall_alexa.familywall import TargetList
+from app import familywall as client
+from app.familywall import TargetList
 
 SYSTEM_LIST = "taskList/42_2"
 

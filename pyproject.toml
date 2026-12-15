@@ -1,7 +1,7 @@
 [project]
-name = "familywall-alexa"
+name = "alexa-shopping-list-for-familywall"
 version = "1.0.0"
-description = "Alexa skill that adds items to a FamilyWall shopping list"
+description = "Unofficial Alexa skill that adds items to a FamilyWall shopping list"
 license = "MIT"
 requires-python = ">=3.14"
 

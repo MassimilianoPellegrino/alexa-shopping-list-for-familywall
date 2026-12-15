@@ -1,10 +1,20 @@
-# FamilyWallAlexa
+# Alexa shopping list for FamilyWall
 
-[![Test and deploy](https://github.com/MassimilianoPellegrino/FamilyWallAlexa/actions/workflows/deploy.yml/badge.svg)](https://github.com/MassimilianoPellegrino/FamilyWallAlexa/actions/workflows/deploy.yml)
+[![Test and deploy](https://github.com/MassimilianoPellegrino/alexa-shopping-list-for-familywall/actions/workflows/deploy.yml/badge.svg)](https://github.com/MassimilianoPellegrino/alexa-shopping-list-for-familywall/actions/workflows/deploy.yml)
 ![Python 3.14](https://img.shields.io/badge/python-3.14-blue)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)
 ![mypy: strict](https://img.shields.io/badge/mypy-strict-informational)
 ![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)
+
+> **Unofficial project.** It is not affiliated with, endorsed by or supported by
+> FamilyWall (Family & Co., In Tandem Families) or Amazon. FamilyWall and Alexa are
+> trademarks of their respective owners.
+>
+> FamilyWall has no public API: this skill uses the calls of FamilyWall's own web
+> app, and FamilyWall's [Terms of Use](https://www.familywall.com/terms.html)
+> restrict automated access to the service. Read them before deploying. FamilyWall
+> can change those calls at any time, or suspend an account that uses them. Use it
+> only with your own account, at your own risk.
 
 An Alexa skill that adds items to a [FamilyWall](https://www.familywall.com) shopping list by voice.
 
@@ -26,7 +36,7 @@ sequenceDiagram
     autonumber
     actor User
     participant Alexa as Alexa service
-    participant Lambda as AWS Lambda<br/>FamilyWallAlexa
+    participant Lambda as AWS Lambda
     participant FW as FamilyWall API
 
     User->>Alexa: "aggiungi latte e pane"
@@ -119,13 +129,13 @@ sequenceDiagram
 | Path | What it does |
 |---|---|
 | `src/lambda_function.py` | Lambda entry point (`lambda_handler`) and a command line for local testing |
-| `src/familywall_alexa/alexa.py` | Alexa requests: authorization, intents, spoken replies |
-| `src/familywall_alexa/familywall.py` | Client for FamilyWall's private API: login, cookies, lists, categories, suggestions, items |
-| `src/familywall_alexa/categories.py` | Matching spoken names to categories and to FamilyWall's suggestions |
-| `src/familywall_alexa/synonyms.py` | Everyday names of FamilyWall's built-in categories, Italian and English |
-| `src/familywall_alexa/speech.py` | `"latte e pane nella categoria colazione"` → `["Latte", "Pane"]`, `"Colazione"` |
-| `src/familywall_alexa/languages.py` | Per-language parsing rules and spoken replies: Italian and English |
-| `src/familywall_alexa/config.py` | Settings from environment variables |
+| `src/app/alexa.py` | Alexa requests: authorization, intents, spoken replies |
+| `src/app/familywall.py` | Client for FamilyWall's private API: login, cookies, lists, categories, suggestions, items |
+| `src/app/categories.py` | Matching spoken names to categories and to FamilyWall's suggestions |
+| `src/app/synonyms.py` | Everyday names of FamilyWall's built-in categories, Italian and English |
+| `src/app/speech.py` | `"latte e pane nella categoria colazione"` → `["Latte", "Pane"]`, `"Colazione"` |
+| `src/app/languages.py` | Per-language parsing rules and spoken replies: Italian and English |
+| `src/app/config.py` | Settings from environment variables |
 | `skill-package/` | The skill's interaction models (it-IT, en-US, en-GB): invocation name, intents, sample sentences |
 | `template.yaml` | AWS SAM template: function, execution role, Alexa permission, log group |
 | `tests/` | Tests, with a fake FamilyWall server |
@@ -222,7 +232,7 @@ sam deploy --guided
 There is nothing to build first: the function uses only Python's standard library,
 so SAM uploads `src/` as it is.
 
-The guided deploy asks for a stack name (for example `familywall-alexa`), the region
+The guided deploy asks for a stack name (for example `alexa-shopping-list-for-familywall`), the region
 and the template's parameters: your skill ID and your FamilyWall email and password.
 The password is not shown while you type or paste it; press Enter once. Leave
 `AlexaUserIds` empty for now, and accept the defaults for the rest (answer `y` to
@@ -243,7 +253,7 @@ skill is not authorized"*): that is the fail-closed check, since no user is allo
 yet. Your Alexa user ID is now in the logs:
 
 ```
-aws logs tail /aws/lambda/FamilyWallAlexa --since 10m
+aws logs tail /aws/lambda/alexa-shopping-list-for-familywall --since 10m
 ```
 
 The rejected request's line ends with `userId amzn1.ask.account....`: copy that ID
@@ -270,7 +280,7 @@ update this function:
   "Statement": [{
     "Effect": "Allow",
     "Action": ["lambda:UpdateFunctionCode", "lambda:GetFunctionConfiguration"],
-    "Resource": "arn:aws:lambda:<region>:<account-id>:function:FamilyWallAlexa"
+    "Resource": "arn:aws:lambda:<region>:<account-id>:function:alexa-shopping-list-for-familywall"
   }]
 }
 ```
@@ -358,8 +368,9 @@ python src/lambda_function.py add "latte, pane e uova"   # really adds the items
 - **FamilyWall has no public API.** The client uses the web app's private calls
   (see the community notes at [ryanhunt/familywall-api](https://github.com/ryanhunt/familywall-api)),
   so a change on FamilyWall's side can break it.
-- **Not affiliated with or endorsed by FamilyWall.** Use it with your own account,
-  at your own risk.
+- **Unofficial.** See the notice at the top: FamilyWall's Terms of Use restrict
+  automated access, and the skill can stop working, or put your account at risk,
+  if FamilyWall objects.
 - **One household per deployment.** One FamilyWall account and one list for each
   deployed skill.
 - **Italian and English only.** Other languages need their own entry in
@@ -373,10 +384,14 @@ python src/lambda_function.py add "latte, pane e uova"   # really adds the items
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The license covers this project's code only: FamilyWall's service,
+data and trademarks belong to their owners.
+
+If you represent FamilyWall and would like something changed or removed, please
+open an issue: it will be handled promptly.
 
 ## Conventions
 
 Everything in this repository (code, comments, docs, commit messages) is in English.
 The only exception is what Alexa says to the user, in each language the skill speaks
-(`src/familywall_alexa/languages.py`).
+(`src/app/languages.py`).

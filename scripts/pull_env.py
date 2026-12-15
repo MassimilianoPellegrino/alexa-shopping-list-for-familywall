@@ -3,8 +3,9 @@
 Usage (from the project folder):
     python scripts/pull_env.py [--function NAME] [--region REGION]
 
-The function name defaults to FamilyWallAlexa (the template's default), the
-region to the AWS CLI's configured one. .env also contains the FamilyWall
+The function name defaults to alexa-shopping-list-for-familywall (the template's default):
+pass --function if yours has another name. The region defaults to the AWS CLI's
+configured one. .env also contains the FamilyWall
 password: it is excluded from git (.gitignore) and must not be shared.
 Requires a configured AWS CLI.
 """
@@ -17,7 +18,7 @@ import shutil
 import subprocess
 import sys
 
-DEFAULT_FUNCTION_NAME = "FamilyWallAlexa"
+DEFAULT_FUNCTION_NAME = "alexa-shopping-list-for-familywall"
 
 
 def find_aws():

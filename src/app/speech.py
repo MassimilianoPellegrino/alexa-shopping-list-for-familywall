@@ -2,8 +2,8 @@
 
 import re
 
-from familywall_alexa.config import env
-from familywall_alexa.languages import ITALIAN, Language
+from app.config import env
+from app.languages import ITALIAN, Language
 
 
 def _strip_list(text: str, lang: Language) -> str:

@@ -1,8 +1,8 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >-
-  FamilyWallAlexa: an Alexa skill backend that adds items to a FamilyWall
-  shopping list. Creates the Lambda function, its least-privilege execution role,
+  alexa-shopping-list-for-familywall: an unofficial Alexa skill backend that adds
+  items to a FamilyWall shopping list. Creates the Lambda function, its least-privilege execution role,
   the permission that lets only your Alexa skill invoke it, and its log group.
 
 Metadata:
@@ -47,7 +47,7 @@ Parameters:
     Description: '"true": "latte e pane" becomes two items.'
   FunctionName:
     Type: String
-    Default: FamilyWallAlexa
+    Default: alexa-shopping-list-for-familywall
     AllowedPattern: "^[A-Za-z0-9_-]{1,64}$"
     Description: Name of the Lambda function.
   LogRetentionInDays:

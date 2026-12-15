@@ -20,10 +20,10 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import Any
 
-from familywall_alexa import categories
-from familywall_alexa.categories import Category
-from familywall_alexa.config import env
-from familywall_alexa.synonyms import SYNONYMS
+from app import categories
+from app.categories import Category
+from app.config import env
+from app.synonyms import SYNONYMS
 
 log = logging.getLogger(__name__)
 
@@ -163,7 +163,7 @@ def _post(endpoint: str, fields: dict[str, str], authed: bool = True) -> str:
     form["partnerScope"] = "Family"
     headers = {
         "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-        "User-Agent": "FamilyWallAlexa/1.0",
+        "User-Agent": "alexa-shopping-list-for-familywall/1.0",
     }
     if authed:
         if not _state.token or not _has_cookie("JSESSIONID"):

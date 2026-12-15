@@ -1,6 +1,6 @@
 import pytest
 
-from familywall_alexa import familywall
+from app import familywall
 from tests.fake_familywall import FakeFamilyWall
 from tests.helpers import SKILL_ID, USER_ID
 

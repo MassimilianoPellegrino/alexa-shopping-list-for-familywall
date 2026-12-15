@@ -11,10 +11,10 @@ asks for more after each addition, until the user says no or stop.
 import logging
 from typing import Any
 
-from familywall_alexa import familywall
-from familywall_alexa.config import env
-from familywall_alexa.languages import Language, familywall_locale, for_locale
-from familywall_alexa.speech import join_items, parse_request, say_name
+from app import familywall
+from app.config import env
+from app.languages import Language, familywall_locale, for_locale
+from app.speech import join_items, parse_request, say_name
 
 log = logging.getLogger(__name__)
 

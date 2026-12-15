@@ -1,7 +1,7 @@
-"""AWS Lambda entry point of the FamilyWall Alexa skill, and a command line for testing.
+"""AWS Lambda entry point of the Alexa skill for FamilyWall, and a command line for testing.
 
-Lambda handler: lambda_function.lambda_handler (Python 3.12). The deploy package
-is the src/ folder: this file and the familywall_alexa package, standard library only.
+Lambda handler: lambda_function.lambda_handler (Python 3.14). The deploy package
+is the src/ folder: this file and the app package, standard library only.
 
 Environment variables:
   FW_EMAIL, FW_PASSWORD   FamilyWall credentials (required)
@@ -29,9 +29,9 @@ import os
 import sys
 from typing import Any
 
-from familywall_alexa import alexa, familywall
-from familywall_alexa.languages import DEFAULT_LOCALE, familywall_locale, for_locale
-from familywall_alexa.speech import parse_request
+from app import alexa, familywall
+from app.languages import DEFAULT_LOCALE, familywall_locale, for_locale
+from app.speech import parse_request
 
 # The Lambda runtime's root logger would hide INFO messages.
 logging.getLogger().setLevel(logging.INFO)

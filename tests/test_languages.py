@@ -5,7 +5,7 @@ import pathlib
 
 import pytest
 
-from familywall_alexa.languages import ENGLISH, ITALIAN, LANGUAGES, familywall_locale, for_locale
+from app.languages import ENGLISH, ITALIAN, LANGUAGES, familywall_locale, for_locale
 
 MODELS = pathlib.Path(__file__).parent.parent / "skill-package" / "interactionModels" / "custom"
 

@@ -1,7 +1,7 @@
 import pytest
 
-from familywall_alexa.languages import ENGLISH
-from familywall_alexa.speech import join_items, parse_items, parse_request, say_name
+from app.languages import ENGLISH
+from app.speech import join_items, parse_items, parse_request, say_name
 
 
 def test_splits_on_commas_and_the_word_e():
