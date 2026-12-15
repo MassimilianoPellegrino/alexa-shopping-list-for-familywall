@@ -10,6 +10,10 @@ pythonpath = ["src", "."]
 testpaths = ["tests"]
 addopts = "-ra"
 
+# Coverage counts only the code that runs on the Lambda: `pytest --cov`.
+[tool.coverage.run]
+source = ["src"]
+
 [tool.mypy]
 python_version = "3.14"
 strict = true

@@ -1,6 +1,7 @@
 # Alexa shopping list for FamilyWall
 
 [![Test and deploy](https://github.com/MassimilianoPellegrino/alexa-shopping-list-for-familywall/actions/workflows/deploy.yml/badge.svg)](https://github.com/MassimilianoPellegrino/alexa-shopping-list-for-familywall/actions/workflows/deploy.yml)
+[![Coverage](https://github.com/MassimilianoPellegrino/alexa-shopping-list-for-familywall/raw/badges/coverage.svg)](https://github.com/MassimilianoPellegrino/alexa-shopping-list-for-familywall/actions/workflows/deploy.yml)
 ![Python 3.14](https://img.shields.io/badge/python-3.14-blue)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)
 ![mypy: strict](https://img.shields.io/badge/mypy-strict-informational)
@@ -174,6 +175,7 @@ ruff format --check .
 mypy
 cfn-lint template.yaml
 pytest
+pytest --cov                    # the same, with the coverage of src/ per file
 ```
 
 The code is fully type-annotated and checked with `mypy --strict`; `ruff` runs
@@ -196,6 +198,11 @@ the license). A push to `main` then deploys, only if they pass and only if
 something in `src/` (or the workflow itself) changed: a commit that touches only
 tests leaves the Lambda alone. The deploy zips `src/` and uploads it with
 `aws lambda update-function-code`; a manual run from the Actions tab always deploys.
+
+The coverage badge needs no external service. On every push to `main` CI measures
+the coverage of `src/`, draws the badge with `scripts/coverage_badge.py` and
+force-pushes it as the only file of the `badges` branch, which the README shows.
+That job is the only one allowed to write to the repository.
 
 The deploy targets the function named by the repository variables, so a fork only
 runs the checks until it is configured (see step 6 of [Deploy your own](#deploy-your-own)).

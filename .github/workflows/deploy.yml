@@ -4,6 +4,7 @@ name: Test and deploy
 # that change only documentation (Markdown files and the license).
 # A push to main deploys only if the tests pass and a file that goes into the
 # Lambda changed. A manual run from the Actions tab on main always deploys.
+# A push to main also redraws the README's coverage badge on the `badges` branch.
 #
 # Deploying needs, in the repository settings (Settings > Secrets and variables
 # > Actions): the variables AWS_REGION and LAMBDA_FUNCTION_NAME, and the secrets
@@ -12,12 +13,14 @@ name: Test and deploy
 # in a fresh fork, the workflow only runs the checks.
 on:
   push:
+    branches-ignore: [badges]
     paths-ignore: ["**.md", "LICENSE"]
   pull_request:
     paths-ignore: ["**.md", "LICENSE"]
   workflow_dispatch:
 
-# Only the deploy job sees the AWS secrets.
+# Only the deploy job sees the AWS secrets, and only the badge job may write to
+# the repository.
 permissions:
   contents: read
 
@@ -32,6 +35,8 @@ env:
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      coverage: ${{ steps.tests.outputs.coverage }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,7 +62,45 @@ jobs:
         run: cfn-lint template.yaml
 
       - name: Tests
-        run: pytest
+        id: tests
+        run: |
+          pytest --cov --cov-report=term
+          echo "coverage=$(coverage report --format=total --precision=0)" >> "$GITHUB_OUTPUT"
+
+  # Draws the badge and force-pushes it as the only file of the `badges` branch,
+  # so the branch never grows. A push made with the workflow's own token starts
+  # no workflow run.
+  badge:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: coverage-badge
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Draw the badge
+        env:
+          COVERAGE: ${{ needs.test.outputs.coverage }}
+        run: python3 scripts/coverage_badge.py "$COVERAGE" > "$RUNNER_TEMP/coverage.svg"
+
+      - name: Publish it on the badges branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir "$RUNNER_TEMP/badges" && cd "$RUNNER_TEMP/badges"
+          git init -q -b badges
+          cp ../coverage.svg .
+          git add coverage.svg
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Coverage badge for $GITHUB_SHA"
+          git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" badges
 
   changes:
     if: >-
