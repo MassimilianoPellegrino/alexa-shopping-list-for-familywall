@@ -36,8 +36,9 @@ _FILLERS = frozenset(
         "with",
     }
 )
-_MIN_LEN = 3  # shorter words only count in an exact match ("te", tea, is not in "Fai da te", DIY)
-_FUZZY_LEN = 5  # shorter stems are never fuzzy-matched ("cane" is not "carne", "pastries" not "pasta")
+_MIN_LEN = 3  # shorter words only count in an exact match: tea ("te") is not part of DIY ("Fai da te")
+# Shorter stems are never fuzzy-matched: "pastries" is not "pasta", dog ("cane") is not meat ("carne").
+_FUZZY_LEN = 5
 _FUZZY = 0.85  # similarity needed to accept a misheard word ("beverges", "formagi")
 
 
@@ -75,8 +76,8 @@ def key(text: str) -> str:
 
 def build_index(pairs: Iterable[tuple[str, str]]) -> dict[str, str]:
     """Index (name, value) pairs for lookup(): by exact name, and by key when
-    the key is unambiguous (Italian "Pesce", fish, and "Pesca", peach, share a key but
-    not an aisle)."""
+    the key is unambiguous: fish ("Pesce") and peach ("Pesca") share a key but not an
+    aisle."""
     index: dict[str, str] = {}
     by_key: dict[str, set[str]] = {}
     for name, value in pairs:

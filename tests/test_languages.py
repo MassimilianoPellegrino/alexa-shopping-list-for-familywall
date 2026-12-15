@@ -44,7 +44,7 @@ def test_every_model_has_a_language_and_the_same_intents(path):
     (add,) = (i for i in model["intents"] if i["name"] == "AddItemIntent")
     assert all("{item}" in s for s in add["samples"])
     assert len(set(add["samples"])) == len(add["samples"])
-    # "sì, aggiungi pane" / "yes, add bread" after "Vuoi aggiungere altro?"
+    # "yes, add bread" / "sì, aggiungi pane" after "Anything else?" / "Vuoi aggiungere altro?"
     assert any(s.startswith(("sì ", "yes ")) for s in add["samples"])
 
 

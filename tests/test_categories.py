@@ -51,8 +51,8 @@ def test_item_keys_ignore_plurals_and_filler_words(a, b):
         ("formagi", "Latte & Formaggi"),  # misheard
         ("giardinaggio", None),  # not close enough: a new category
         ("latticini", None),
-        ("te", None),  # too short to be part of "Fai da te"
-        ("cane", None),  # too short to be a misheard "carne"
+        ("te", None),  # tea: too short to be part of DIY ("Fai da te")
+        ("cane", None),  # dog: too short to be a misheard meat ("carne")
         ("", None),
     ],
 )

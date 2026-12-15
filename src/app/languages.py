@@ -56,14 +56,14 @@ ITALIAN = Language(
         r"categoria(?:\s+(?P<name>.*?))?\s*$",
         re.IGNORECASE,
     ),
-    # Articles: "il latte" (the milk), "una bacinella" (a basin), "dello zucchero" (some
-    # sugar), "l'acqua" (the water), "un'arancia" (an orange)
+    # Articles: the milk ("il latte"), a basin ("una bacinella"), some sugar ("dello
+    # zucchero"), the water ("l'acqua"), an orange ("un'arancia")
     article=re.compile(
         r"^(?:(?:il|lo|la|i|gli|le|un|uno|una|del|dello|della|dei|degli|delle)\s+"
         r"|(?:l|un|dell)['’]\s*)",
         re.IGNORECASE,
     ),
-    # "sì, aggiungi pane" ("yes, add bread") may reach the item as "sì pane" or
+    # "yes, add bread" ("sì, aggiungi pane") may reach the item as "sì pane" or
     # "sì aggiungi pane"
     affirmation=re.compile(
         r"^(?:sì|si|ok|okay)\b[\s,.!]*(?:(?:aggiungi|metti|segna|inserisci|compra)\b\s*)?",

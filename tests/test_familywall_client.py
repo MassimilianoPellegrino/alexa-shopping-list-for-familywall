@@ -183,7 +183,7 @@ def test_each_item_goes_to_its_suggested_category(fw):
         "Mozzarelle": "taskCategory/42_403",  # plural of a suggestion
         "pane": "taskCategory/42_402",  # any case
         "Fior di latte": "taskCategory/42_403",  # an alternate name
-        "Pesce": "taskCategory/42_401",  # not "Pesca", which shares its key
+        "Pesce": "taskCategory/42_401",  # fish, not peach ("Pesca"), which shares its key
         "Pesci": "",  # could be either: no guess
         "Detersivo": "",  # no suggestion: uncategorized
     }
