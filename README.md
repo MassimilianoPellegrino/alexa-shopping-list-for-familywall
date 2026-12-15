@@ -131,7 +131,8 @@ sequenceDiagram
 | `tests/` | Tests, with a fake FamilyWall server |
 | `scripts/pull_env.py` | Copies the Lambda's settings into a local `.env` file |
 | `scripts/stop_phrases.py` | Writes every way to end a conversation (*"no, basta grazie"*, *"no thanks, that's all"*) into the interaction models |
-| `.github/workflows/deploy.yml` | Lint, type check, template validation, tests and deploy |
+| `.github/workflows/deploy.yml` | Lint, formatting, type check, template validation, tests and deploy |
+| `.pre-commit-config.yaml` | Formatting and checks that run on every commit |
 
 Everything in `src/`, and nothing else, is deployed to the Lambda.
 
@@ -153,7 +154,9 @@ in a few seconds.
 python -m venv .venv
 .venv\Scripts\activate          # Linux/macOS: source .venv/bin/activate
 pip install -r requirements-dev.txt
+pre-commit install              # once: format and check on every commit
 ruff check .
+ruff format --check .
 mypy
 cfn-lint template.yaml
 pytest
@@ -162,9 +165,16 @@ pytest
 The code is fully type-annotated and checked with `mypy --strict`; `ruff` runs
 with the pycodestyle, pyflakes, import-order, bugbear, pyupgrade and bandit rule sets.
 
+The code is formatted with `ruff format`, so a diff shows only real changes, never
+spacing or line breaks. After `pre-commit install`, every `git commit` formats and
+fixes the files being committed, and also checks for trailing whitespace, broken
+YAML, JSON or TOML, large files and keys pasted by mistake (see
+`.pre-commit-config.yaml`). If a hook changes a file, the commit stops: look at the
+change, `git add` it and commit again. CI checks the formatting too.
+
 ## CI/CD
 
-GitHub Actions runs lint, type check, template validation and tests on every push
+GitHub Actions runs lint, formatting check, type check, template validation and tests on every push
 and pull request, except those that change only documentation (Markdown files and
 the license). A push to `main` then deploys, only if they pass and only if
 something in `src/` (or the workflow itself) changed: a commit that touches only
