@@ -30,6 +30,8 @@ class Language:
     partly_added: str
     not_added: str
     added: str
+    anything_else: str        # follows a reply in a conversation: the microphone stays open
+    anything_else_again: str  # if nothing is said after anything_else
     added_in_category: str
     added_in_new_category: str
     to_shopping_list: str
@@ -63,6 +65,8 @@ ITALIAN = Language(
     partly_added="Ho aggiunto solo {items}, poi Family Wall ha dato errore.",
     not_added="Non sono riuscito ad aggiungere {items}. Riprova tra poco.",
     added="Ho aggiunto {items} {where}.",
+    anything_else="Altro?",
+    anything_else_again="Vuoi aggiungere altro? Dimmi per esempio: aggiungi pane. Oppure: basta.",
     added_in_category="Ho aggiunto {items} {where}, nella categoria {category}.",
     added_in_new_category="Ho aggiunto {items} {where}, nella nuova categoria {category}.",
     to_shopping_list="alla lista della spesa",
@@ -98,6 +102,8 @@ ENGLISH = Language(
     partly_added="I only added {items}, then Family Wall returned an error.",
     not_added="I couldn't add {items}. Please try again in a moment.",
     added="I added {items} {where}.",
+    anything_else="Anything else?",
+    anything_else_again="Anything else to add? Say for example: add bread. Or: stop.",
     added_in_category="I added {items} {where}, in the {category} category.",
     added_in_new_category="I added {items} {where}, in the new {category} category.",
     to_shopping_list="to the shopping list",

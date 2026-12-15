@@ -13,10 +13,24 @@
                 },
                 {
                     "name": "AMAZON.StopIntent",
-                    "samples": []
+                    "samples": [
+                        "that's all",
+                        "that's it",
+                        "nothing else",
+                        "I'm done",
+                        "done"
+                    ]
                 },
                 {
                     "name": "AMAZON.NavigateHomeIntent",
+                    "samples": []
+                },
+                {
+                    "name": "AMAZON.YesIntent",
+                    "samples": []
+                },
+                {
+                    "name": "AMAZON.NoIntent",
                     "samples": []
                 },
                 {

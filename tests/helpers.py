@@ -4,9 +4,11 @@ SKILL_ID = "amzn1.ask.skill.test-skill"
 USER_ID = "amzn1.ask.account.test-user"
 
 
-def alexa_event(request, skill_id=SKILL_ID, user_id=USER_ID):
+def alexa_event(request, skill_id=SKILL_ID, user_id=USER_ID, new=True):
+    """new=False: a request inside a conversation the user opened earlier."""
     return {
         "session": {
+            "new": new,
             "application": {"applicationId": skill_id},
             "user": {"userId": user_id},
         },

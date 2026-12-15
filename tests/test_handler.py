@@ -25,7 +25,7 @@ def test_help_explains_and_keeps_listening():
 
 
 @pytest.mark.parametrize("name", [
-    "AMAZON.StopIntent", "AMAZON.CancelIntent", "AMAZON.NavigateHomeIntent",
+    "AMAZON.StopIntent", "AMAZON.CancelIntent", "AMAZON.NavigateHomeIntent", "AMAZON.NoIntent",
 ])
 def test_stop_says_goodbye(name):
     response = lambda_handler(intent(name))
@@ -102,6 +102,54 @@ def test_a_partial_failure_says_what_was_added(fw):
     response = lambda_handler(intent("AddItemIntent", item="latte, pane e uova"))
     assert speech(response) == "Ho aggiunto solo Latte, poi Family Wall ha dato errore."
     assert fw.created == [("taskList/42_2", "Latte")]
+
+
+# -- a conversation opened with "avvia family wall" ---------------------------
+
+def _reprompt(response):
+    return response["response"]["reprompt"]["outputSpeech"]["text"]
+
+
+def test_in_a_conversation_the_skill_asks_for_more(fw):
+    response = lambda_handler(intent("AddItemIntent", item="latte", new=False))
+    assert speech(response) == "Ho aggiunto Latte alla lista della spesa. Altro?"
+    assert ends_session(response) is False
+    assert _reprompt(response).startswith("Vuoi aggiungere altro?")
+
+
+def test_in_a_conversation_a_category_is_confirmed_before_asking(fw):
+    response = lambda_handler(intent("AddItemIntent", item="burro nella categoria formaggi",
+                                     new=False))
+    assert speech(response) == ("Ho aggiunto Burro alla lista della spesa, "
+                                "nella categoria Latte e Formaggi. Altro?")
+    assert ends_session(response) is False
+
+
+def test_a_conversation_goes_on_until_the_user_says_no(fw):
+    lambda_handler(launch())
+    lambda_handler(intent("AddItemIntent", item="latte", new=False))
+    lambda_handler(intent("AddItemIntent", item="pane", new=False))
+    response = lambda_handler(intent("AMAZON.NoIntent", new=False))
+    assert (speech(response), ends_session(response)) == ("Ok, a presto.", True)
+    assert [text for _, text in fw.created] == ["Latte", "Pane"]
+
+
+def test_yes_to_anything_else_asks_what(fw):
+    response = lambda_handler(intent("AMAZON.YesIntent", new=False))
+    assert (speech(response), ends_session(response)) == ("Cosa vuoi aggiungere?", False)
+
+
+def test_an_error_ends_the_conversation(fw):
+    fw.http_errors["log2in"] = 502
+    response = lambda_handler(intent("AddItemIntent", item="latte", new=False))
+    assert speech(response) == "Non sono riuscito ad aggiungere Latte. Riprova tra poco."
+    assert ends_session(response) is True
+
+
+def test_english_conversation(fw):
+    response = lambda_handler(intent("AddItemIntent", item="milk", locale="en-US", new=False))
+    assert speech(response) == "I added Milk to the shopping list. Anything else?"
+    assert _reprompt(response) == "Anything else to add? Say for example: add bread. Or: stop."
 
 
 # -- English ---------------------------------------------------------------

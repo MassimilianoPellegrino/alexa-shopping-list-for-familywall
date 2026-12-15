@@ -83,6 +83,11 @@ sequenceDiagram
   built-in categories (*"latticini"* → *Latte & Formaggi*, *"pulizie"* → *Casa*).
   Only when nothing matches is a new category created, and Alexa says so
   (*"nella nuova categoria Regali"*).
+- **One sentence or a conversation.** *"Alexa, chiedi a family wall di aggiungere
+  latte"* adds and ends. *"Alexa, avvia family wall"* opens a conversation: after
+  each addition Alexa asks *"Altro?"* (*"Anything else?"*) and keeps listening, so
+  the next *"aggiungi pane"* needs neither *Alexa* nor the skill's name, until the
+  user says *no*, *basta* or *stop*.
 - **Honest replies.** Wrong credentials, FamilyWall being down and partial failures
   each get their own spoken message (*"Ho aggiunto solo Latte, poi Family Wall ha
   dato errore."*).
@@ -232,7 +237,8 @@ FamilyWall.
 
 **5. Use it.** The skill now works on every Echo of your Amazon account:
 *"Alexa, chiedi a family wall di aggiungere latte e pane"*, *"Alexa, ask family wall
-to add milk and bread"*. It stays a private
+to add milk and bread"*, or *"Alexa, avvia family wall"* and then one item after
+another. It stays a private
 development skill: there is nothing to publish. Items go to FamilyWall's built-in
 shopping list; to use another one, set `FamilyWallListName` to its exact name.
 

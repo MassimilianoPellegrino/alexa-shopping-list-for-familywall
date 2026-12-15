@@ -2,6 +2,10 @@
 
 Each request carries its locale: the replies and the parsing follow it
 (see languages.py).
+
+A one-shot request ("chiedi a family wall di aggiungere latte") ends after
+the reply. In a conversation the user opened ("avvia family wall"), the skill
+asks for more after each addition, until the user says no or stop.
 """
 
 import logging
@@ -66,7 +70,21 @@ def _ask(text: str, lang: Language) -> Response:
     return reply(text, end=False, reprompt=lang.ask_again)
 
 
-def _handle_add(intent: dict[str, Any], locale: str | None, lang: Language) -> Response:
+def _in_conversation(event: Event) -> bool:
+    """True when the session was opened before this request (by "avvia family wall")."""
+    return event.get("session", {}).get("new") is False
+
+
+def _done(text: str, lang: Language, conversation: bool) -> Response:
+    """The reply to a successful addition: in a conversation, also ask for more."""
+    if conversation:
+        return reply("%s %s" % (text, lang.anything_else), end=False,
+                     reprompt=lang.anything_else_again)
+    return reply(text)
+
+
+def _handle_add(intent: dict[str, Any], locale: str | None, lang: Language,
+                conversation: bool) -> Response:
     slot = (intent.get("slots") or {}).get("item") or {}
     items, category = parse_request(slot.get("value"), lang)
     if not items:
@@ -86,10 +104,10 @@ def _handle_add(intent: dict[str, Any], locale: str | None, lang: Language) -> R
         else lang.to_named_list.format(name=say_name(result.list_name, lang))
     added = join_items(result.added, lang)
     if result.category is None:
-        return reply(lang.added.format(items=added, where=where))
+        return _done(lang.added.format(items=added, where=where), lang, conversation)
     template = lang.added_in_new_category if result.category_created else lang.added_in_category
-    return reply(template.format(items=added, where=where,
-                                 category=say_name(result.category, lang)))
+    return _done(template.format(items=added, where=where,
+                                 category=say_name(result.category, lang)), lang, conversation)
 
 
 def handle(event: Event) -> Response:
@@ -109,10 +127,13 @@ def handle(event: Event) -> Response:
         intent = request.get("intent", {})
         name = intent.get("name")
         if name == "AddItemIntent":
-            return _handle_add(intent, locale, lang)
+            return _handle_add(intent, locale, lang, _in_conversation(event))
         if name == "AMAZON.HelpIntent":
             return _ask(lang.help, lang)
-        if name in ("AMAZON.CancelIntent", "AMAZON.StopIntent", "AMAZON.NavigateHomeIntent"):
+        if name == "AMAZON.YesIntent":  # "sì" to "Altro?"
+            return _ask(lang.ask_again, lang)
+        if name in ("AMAZON.NoIntent", "AMAZON.CancelIntent", "AMAZON.StopIntent",
+                    "AMAZON.NavigateHomeIntent"):
             return reply(lang.goodbye)
         return _ask(lang.not_understood, lang)
     return {"version": "1.0", "response": {}}  # SessionEndedRequest etc.

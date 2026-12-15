@@ -13,10 +13,26 @@
                 },
                 {
                     "name": "AMAZON.StopIntent",
-                    "samples": []
+                    "samples": [
+                        "basta",
+                        "basta così",
+                        "ho finito",
+                        "niente altro",
+                        "nient'altro",
+                        "è tutto",
+                        "fine"
+                    ]
                 },
                 {
                     "name": "AMAZON.NavigateHomeIntent",
+                    "samples": []
+                },
+                {
+                    "name": "AMAZON.YesIntent",
+                    "samples": []
+                },
+                {
+                    "name": "AMAZON.NoIntent",
                     "samples": []
                 },
                 {
