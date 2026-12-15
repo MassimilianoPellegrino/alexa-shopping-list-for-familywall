@@ -5,9 +5,10 @@ Usage (from the project folder):
 
 The function name defaults to alexa-shopping-list-for-familywall (the template's default):
 pass --function if yours has another name. The region defaults to the AWS CLI's
-configured one. .env also contains the FamilyWall
-password: it is excluded from git (.gitignore) and must not be shared.
-Requires a configured AWS CLI.
+configured one. Requires a configured AWS CLI.
+
+.env holds the FamilyWall password in plain text: it is excluded from git
+(.gitignore), must not be shared, and can be deleted when local tests are done.
 """
 
 import argparse

@@ -341,6 +341,10 @@ What to keep in mind when you deploy it:
   function can read that variable. Treat the `AWS_ACCESS_KEY_ID` and
   `AWS_SECRET_ACCESS_KEY` secrets like the password itself, and delete the IAM
   user's key if you stop deploying from GitHub.
+- **`scripts/pull_env.py` writes the password to disk.** The `.env` it creates holds
+  your FamilyWall password in plain text, so local tests need no typing. It is
+  git-ignored; don't share it or the project folder with it inside, and delete it
+  when you no longer test locally.
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
@@ -361,7 +365,8 @@ python src/lambda_function.py categories                 # the categories that c
 python src/lambda_function.py add "latte, pane e uova"   # really adds the items
 ```
 
-`.env` is read only from the command line, never on the Lambda.
+`.env` is read only from the command line, never on the Lambda. It contains your
+FamilyWall password in plain text: see [Security](#security).
 
 ## Limitations
 
