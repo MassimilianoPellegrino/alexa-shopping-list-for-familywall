@@ -14,7 +14,7 @@ CATEGORIES = [
     Category("c/410", "Casa"),
     Category("c/411", "Fai da te & Giardino"),
     Category("c/9001", "Farmaci \U0001f48a"),
-    Category("c/9002", "Cose per pizza"),
+    Category("c/9002", "Festa di compleanno"),
 ]
 
 
@@ -47,7 +47,7 @@ def test_item_keys_ignore_plurals_and_filler_words(a, b):
         ("surgelati", "Piatti pronti & Surgelati"),
         ("dolce", "Snack & Dolci"),
         ("farmacia", "Farmaci \U0001f48a"),  # the family's own category, emoji ignored
-        ("pizza", "Cose per pizza"),
+        ("compleanno", "Festa di compleanno"),
         ("formagi", "Latte & Formaggi"),  # misheard
         ("giardinaggio", None),  # not close enough: a new category
         ("latticini", None),

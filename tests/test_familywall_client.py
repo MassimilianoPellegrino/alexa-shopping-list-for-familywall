@@ -223,10 +223,10 @@ def test_a_list_that_is_not_for_shopping_gets_no_categories(fw, monkeypatch):
 
 
 def test_an_item_goes_where_the_family_put_it_last_time(fw):
-    client.add_items(["Fazzoletti strappo", "fazzoletti strappi", "Grissini"])
+    client.add_items(["Candeline", "candelina", "Grissini"])
     assert fw.task_categories == {
-        "Fazzoletti strappo": "taskCategory/42_410",  # not in the catalogue
-        "fazzoletti strappi": "taskCategory/42_410",  # plural, any case
+        "Candeline": "taskCategory/42_410",  # not in the catalogue
+        "candelina": "taskCategory/42_410",  # singular, any case
         "Grissini": "taskCategory/42_404",  # the newest of two
     }
 
@@ -272,22 +272,22 @@ def test_only_changes_are_downloaded_after_the_first_time(fw):
 def test_a_deleted_category_stops_being_a_hint(fw):
     client.add_items(["Latte"])
     fw.delete_category("taskCategory/42_410")
-    client.add_items(["Fazzoletti strappo"])
-    assert fw.task_categories["Fazzoletti strappo"] == ""
+    client.add_items(["Candeline"])
+    assert fw.task_categories["Candeline"] == ""
 
 
 def test_a_refused_sync_token_downloads_everything_again(fw):
     client.add_items(["Latte"])
     fw.refuse_sync_tokens = True
-    client.add_items(["Fazzoletti strappo"])
-    assert fw.task_categories["Fazzoletti strappo"] == "taskCategory/42_410"
+    client.add_items(["Candeline"])
+    assert fw.task_categories["Candeline"] == "taskCategory/42_410"
     assert "syncToken" not in fw.calls_to("tasksync")[-1][1]
 
 
 def test_without_past_items_the_catalogue_still_works(fw):
     fw.http_errors["tasksync"] = 502
-    client.add_items(["Fazzoletti strappo", "Mela"])
-    assert fw.task_categories == {"Fazzoletti strappo": "", "Mela": "taskCategory/42_400"}
+    client.add_items(["Candeline", "Mela"])
+    assert fw.task_categories == {"Candeline": "", "Mela": "taskCategory/42_400"}
 
 
 # -- the category the user asks for ---------------------------------------

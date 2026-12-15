@@ -15,8 +15,8 @@ import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-# Words that carry no meaning in category or item names ("Carne & Pesce",
-# "Cose per pizza", "Fruits and Vegetables").
+# Words that carry no meaning in category or item names ("Fruits and Vegetables",
+# "Carne & Pesce", "Festa di compleanno").
 _FILLERS = frozenset(
     {
         "e",
@@ -36,16 +36,16 @@ _FILLERS = frozenset(
         "with",
     }
 )
-_MIN_LEN = 3  # shorter words only count in an exact match ("te" is not "Fai da te")
+_MIN_LEN = 3  # shorter words only count in an exact match ("te", tea, is not in "Fai da te", DIY)
 _FUZZY_LEN = 5  # shorter stems are never fuzzy-matched ("cane" is not "carne", "pastries" not "pasta")
-_FUZZY = 0.85  # similarity needed to accept a misheard word ("formagi")
+_FUZZY = 0.85  # similarity needed to accept a misheard word ("beverges", "formagi")
 
 
 @dataclass(frozen=True)
 class Category:
     id: str  # FamilyWall metaId, e.g. "taskCategory/123_403"
-    name: str  # as shown in the app, e.g. "Latte & Formaggi"
-    synonyms: tuple[str, ...] = ()  # other names, for built-in categories ("latticini")
+    name: str  # as shown in the app, e.g. "Dairy & Eggs", "Latte & Formaggi"
+    synonyms: tuple[str, ...] = ()  # other names, for built-in categories ("dairy", "latticini")
 
 
 def normalize(text: str) -> str:
@@ -56,7 +56,7 @@ def normalize(text: str) -> str:
 
 
 def stem(word: str) -> str:
-    """Cut a plural "s", then the final vowels: "mozzarelle" -> "mozzarell"."""
+    """Cut a plural "s", then the final vowels: "apples" -> "appl", "mozzarelle" -> "mozzarell"."""
     base = word[:-1] if len(word) > _MIN_LEN and word.endswith("s") else word
     cut = re.sub(r"[aeiou]+$", "", base)
     return cut if len(cut) >= _MIN_LEN else base
@@ -68,13 +68,15 @@ def stems(text: str) -> list[str]:
 
 
 def key(text: str) -> str:
-    """Comparison key of an item name: "Mozzarelle" and "mozzarella" share it."""
+    """Comparison key of an item name: "Apples" and "apple" share it, as do "Mozzarelle"
+    and "mozzarella"."""
     return " ".join(stems(text))
 
 
 def build_index(pairs: Iterable[tuple[str, str]]) -> dict[str, str]:
     """Index (name, value) pairs for lookup(): by exact name, and by key when
-    the key is unambiguous ("Pesce" and "Pesca" share a key but not an aisle)."""
+    the key is unambiguous (Italian "Pesce", fish, and "Pesca", peach, share a key but
+    not an aisle)."""
     index: dict[str, str] = {}
     by_key: dict[str, set[str]] = {}
     for name, value in pairs:

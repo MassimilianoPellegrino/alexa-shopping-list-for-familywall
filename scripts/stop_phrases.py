@@ -1,9 +1,9 @@
 """Write the ways to end a conversation into the interaction models.
 
-After "Vuoi aggiungere altro?" / "Anything else?" people end in many ways:
-"no, basta grazie", "zitta", "no thanks, that's all". Alexa's NLU only partly
+After "Anything else?" / "Vuoi aggiungere altro?" people end in many ways:
+"no thanks, that's all", "no, basta grazie", "zitta". Alexa's NLU only partly
 generalizes from the sample utterances, so every combination of an opening
-("no", "no grazie"...), a core phrase and a closing ("grazie"...) becomes a
+("no", "no thanks"...), a core phrase and a closing ("thanks"...) becomes a
 sample of AMAZON.StopIntent. Edit the lists below, then run:
 
     python scripts/stop_phrases.py

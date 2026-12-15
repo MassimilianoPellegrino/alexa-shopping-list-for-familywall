@@ -11,7 +11,7 @@ def _strip_list(text: str, lang: Language) -> str:
 
 
 def _strip_article(item: str, lang: Language) -> str:
-    """Drop a leading article: "il latte" -> "latte". An article alone stays."""
+    """Drop a leading article: "the milk" -> "milk", "il latte" -> "latte". An article alone stays."""
     return lang.article.sub("", item, count=1).strip() or item
 
 
@@ -20,7 +20,7 @@ def _capitalize(text: str) -> str:
 
 
 def parse_request(raw: str | None, lang: Language = ITALIAN) -> tuple[list[str], str | None]:
-    """Split "latte e burro nella categoria latticini" into the items and the category.
+    """Split "milk and butter to the dairy category" into the items and the category.
 
     The category is None when the user named none.
     """
@@ -35,12 +35,12 @@ def parse_request(raw: str | None, lang: Language = ITALIAN) -> tuple[list[str],
 
 
 def parse_items(raw: str | None, lang: Language = ITALIAN) -> list[str]:
-    """Split "latte, pane e uova" into ["Latte", "Pane", "Uova"] (deduplicated).
+    """Split "milk, bread and eggs" into ["Milk", "Bread", "Eggs"] (deduplicated).
 
-    A leading article is dropped from each item: "il latte e una bacinella" gives
-    ["Latte", "Bacinella"], so the item matches FamilyWall's catalog and history.
+    A leading article is dropped from each item: "the milk and a banana" gives
+    ["Milk", "Banana"], so the item matches FamilyWall's catalog and history.
 
-    FW_SPLIT_AND=false splits on commas only, for items like "sale e pepe".
+    FW_SPLIT_AND=false splits on commas only, for items like "salt and pepper".
     """
     text = _strip_list(raw or "", lang)
     if env("FW_SPLIT_AND", "true").lower() == "true":
@@ -65,5 +65,5 @@ def join_items(items: list[str], lang: Language = ITALIAN) -> str:
 
 
 def say_name(name: str, lang: Language = ITALIAN) -> str:
-    """A FamilyWall name as Alexa should read it: "Carne & Pesce" -> "Carne e Pesce"."""
+    """A FamilyWall name as Alexa should read it: "Dairy & Eggs" -> "Dairy and Eggs"."""
     return " ".join(name.replace("&", " %s " % lang.conjunction).split())

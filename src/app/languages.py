@@ -15,11 +15,11 @@ DEFAULT_LOCALE = "it-IT"
 @dataclass(frozen=True)
 class Language:
     code: str  # "it", "en": also FamilyWall's category language
-    conjunction: str  # splits items ("latte e pane") and joins them back
+    conjunction: str  # splits items ("milk and bread") and joins them back
     trailing: re.Pattern[str]  # a trailing "to the shopping list", to drop
     category: re.Pattern[str]  # groups: items, name (and before, for "the X category")
-    article: re.Pattern[str]  # a leading "il", "una", "dello", "the"..., dropped from each item
-    affirmation: re.Pattern[str]  # a leading "sì", "ok"..., dropped from what was said
+    article: re.Pattern[str]  # a leading "the", "a", "il", "una"..., dropped from each item
+    affirmation: re.Pattern[str]  # a leading "yes", "ok", "sì"..., dropped from what was said
     # Replies. {items}, {where}, {name}, {category} are filled in.
     launch: str
     ask_again: str
@@ -43,25 +43,28 @@ class Language:
 ITALIAN = Language(
     code="it",
     conjunction="e",
-    # "alla lista della spesa", "nella mia lista", "in spesa"... Also when it is
-    # all that was said, so it never becomes an item itself.
+    # "to the shopping list": "alla lista della spesa", "nella mia lista", "in spesa"...
+    # Also when it is all that was said, so it never becomes an item itself.
     trailing=re.compile(
         r"(?:^|\s+)(?:alla|nella|sulla|in)\s+(?:mia\s+)?(?:lista(?:\s+della\s+spesa)?|spesa)\s*$",
         re.IGNORECASE,
     ),
-    # "... nella categoria latticini", "... in categoria casa", "... sotto la categoria frutta"
+    # "... to the dairy category": "... nella categoria latticini", "... in categoria casa",
+    # "... sotto la categoria frutta"
     category=re.compile(
         r"^(?P<items>.*?)(?:^|\s+)(?:nella|alla|nel|in|sotto(?:\s+la)?|per\s+la)\s+"
         r"categoria(?:\s+(?P<name>.*?))?\s*$",
         re.IGNORECASE,
     ),
-    # "il latte", "una bacinella", "dello zucchero", "l'acqua", "un'arancia"
+    # Articles: "il latte" (the milk), "una bacinella" (a basin), "dello zucchero" (some
+    # sugar), "l'acqua" (the water), "un'arancia" (an orange)
     article=re.compile(
         r"^(?:(?:il|lo|la|i|gli|le|un|uno|una|del|dello|della|dei|degli|delle)\s+"
         r"|(?:l|un|dell)['’]\s*)",
         re.IGNORECASE,
     ),
-    # "sì, aggiungi pane" may reach the item as "sì pane" or "sì aggiungi pane"
+    # "sì, aggiungi pane" ("yes, add bread") may reach the item as "sì pane" or
+    # "sì aggiungi pane"
     affirmation=re.compile(
         r"^(?:sì|si|ok|okay)\b[\s,.!]*(?:(?:aggiungi|metti|segna|inserisci|compra)\b\s*)?",
         re.IGNORECASE,
@@ -75,7 +78,7 @@ ITALIAN = Language(
     goodbye="Ok, a presto.",
     not_understood="Non ho capito. Prova a dire: aggiungi latte.",
     nothing_to_add="Non ho capito cosa aggiungere. Prova a dire: aggiungi latte.",
-    not_authorized="Questa skill non e' autorizzata.",
+    not_authorized="Questa skill non è autorizzata.",
     login_failed="Non riesco ad accedere a Family Wall. Controlla email e password della skill.",
     partly_added="Ho aggiunto solo {items}, poi Family Wall ha dato errore.",
     not_added="Non sono riuscito ad aggiungere {items}. Riprova tra poco.",

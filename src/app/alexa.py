@@ -3,9 +3,9 @@
 Each request carries its locale: the replies and the parsing follow it
 (see languages.py).
 
-A one-shot request ("chiedi a family wall di aggiungere latte") ends after
-the reply. In a conversation the user opened ("avvia family wall"), the skill
-asks for more after each addition, until the user says no or stop.
+A one-shot request ("ask family wall to add milk") ends after the reply. In a
+conversation the user opened ("open family wall"), the skill asks for more after
+each addition, until the user says no or stop.
 """
 
 import logging
@@ -79,7 +79,7 @@ def _ask(text: str, lang: Language) -> Response:
 
 
 def _in_conversation(event: Event) -> bool:
-    """True when the session was opened before this request (by "avvia family wall")."""
+    """True when the session was opened before this request (by "open family wall")."""
     return event.get("session", {}).get("new") is False
 
 
@@ -149,7 +149,7 @@ def handle(event: Event) -> Response:
             return _handle_add(intent, locale, lang, _in_conversation(event))
         if name == "AMAZON.HelpIntent":
             return _ask(lang.help, lang)
-        if name == "AMAZON.YesIntent":  # "sì" to "Vuoi aggiungere altro?"
+        if name == "AMAZON.YesIntent":  # "yes" to "Anything else?"
             return _ask(lang.ask_again, lang)
         if name in (
             "AMAZON.NoIntent",

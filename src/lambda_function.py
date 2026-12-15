@@ -11,16 +11,16 @@ Environment variables:
   ALEXA_SKILL_ID          amzn1.ask.skill.... (required: other skills are rejected)
   ALEXA_USER_IDS          allowed Alexa userIds, comma separated (required;
                           rejected requests log the caller's userId)
-  FW_SPLIT_AND            "true" (default): "latte e pane" -> two items
+  FW_SPLIT_AND            "true" (default): "milk and bread" -> two items
   FW_BASE_URL             default https://api.familywall.com
 
 Command line usage, to test without Alexa (reads .env from the repository root,
 see scripts/pull_env.py):
   python src/lambda_function.py list
   python src/lambda_function.py categories [LOCALE]
-  python src/lambda_function.py add "latte, pane e uova"
-  python src/lambda_function.py add "detersivo nella categoria casa"
+  python src/lambda_function.py add "milk, bread and eggs" en-US
   python src/lambda_function.py add "soap to the household category" en-US
+  python src/lambda_function.py add "latte, pane e uova"
 LOCALE is an Alexa locale, it-IT by default.
 """
 

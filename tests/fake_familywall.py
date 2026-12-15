@@ -108,7 +108,7 @@ class FakeFamilyWall:
             {"metaId": "taskCategory/42_9002", "name": "Urgenti", "taskListType": "TODOS"},
         ]
         self.tasks = [  # the family's past items
-            _task(1, "Fazzoletti strappo", 410, "2024-09-26T16:11:19.000Z"),
+            _task(1, "Candeline", 410, "2024-09-26T16:11:19.000Z"),
             _task(2, "Grissini", 402, "2024-10-03T10:00:00.000Z"),
             _task(3, "Grissini", 404, "2025-07-20T10:00:00.000Z"),  # moved since: newest wins
             _task(4, "Mela", 404, "2025-01-01T10:00:00.000Z"),  # not the catalogue's aisle

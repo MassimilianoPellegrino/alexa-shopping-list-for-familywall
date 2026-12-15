@@ -110,7 +110,7 @@ def test_a_partial_failure_says_what_was_added(fw):
     assert fw.created == [("taskList/42_2", "Latte")]
 
 
-# -- a conversation opened with "avvia family wall" ---------------------------
+# -- a conversation opened with "open family wall" ----------------------------
 
 
 def _reprompt(response):

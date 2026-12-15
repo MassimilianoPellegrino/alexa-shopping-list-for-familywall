@@ -7,7 +7,7 @@ import pytest
 from lambda_function import lambda_handler
 from tests.helpers import SKILL_ID, USER_ID, launch, speech
 
-DENIED = "Questa skill non e' autorizzata."
+DENIED = "Questa skill non è autorizzata."
 WELCOME = "Dimmi cosa aggiungere alla lista, per esempio: aggiungi latte."
 
 

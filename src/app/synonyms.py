@@ -1,8 +1,9 @@
 """Other names for FamilyWall's built-in shopping categories.
 
 The built-in categories have fixed numbers per language (systemCategoryId:
-Italian 400-412, English 300-318). Their names are short ("Latte & Formaggi"),
-so these lists add the words people actually say ("latticini", "yogurt").
+Italian 400-412, English 300-318). Their names are short ("Dairy & Eggs",
+"Latte & Formaggi"), so these lists add the words people actually say ("yogurt",
+"latticini").
 They are only tried when no category name matches. The family's own
 categories have no synonyms: their names are whatever the family chose.
 
