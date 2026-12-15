@@ -27,12 +27,15 @@ env:
 
 # Actions are pinned to full commit SHAs: a tag like "v7" can be moved to
 # different code, and the deploy job runs with access to the AWS secrets.
-# To update, resolve the new release tag to its commit SHA.
+# Dependabot proposes the updates (.github/dependabot.yml).
+# Checkouts drop the GitHub token once the code is fetched: no later step needs it.
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -67,6 +70,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Did the Lambda code change?
         id: diff
@@ -101,6 +105,8 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Build the zip
         run: cd src && zip -qr ../function.zip . -x "*__pycache__*"

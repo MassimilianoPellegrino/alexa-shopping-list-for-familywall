@@ -133,6 +133,7 @@ sequenceDiagram
 | `scripts/stop_phrases.py` | Writes every way to end a conversation (*"no, basta grazie"*, *"no thanks, that's all"*) into the interaction models |
 | `.github/workflows/deploy.yml` | Lint, formatting, type check, template validation, tests and deploy |
 | `.pre-commit-config.yaml` | Formatting and checks that run on every commit |
+| `.github/dependabot.yml` | Weekly update pull requests for actions, hooks and development tools |
 
 Everything in `src/`, and nothing else, is deployed to the Lambda.
 
@@ -313,12 +314,25 @@ If `ALEXA_SKILL_ID` or `ALEXA_USER_IDS` is missing, the skill rejects every requ
 - **Secrets stay out of the repository.** Credentials live in the Lambda's
   environment and in GitHub encrypted secrets; `.env`, `samconfig.toml` and SAM's
   build folder are git-ignored, and the password is a `NoEcho` template parameter.
-- **Supply chain.** Every GitHub Action is pinned to a full commit SHA, and the
-  repository rejects actions that are not. The deployed code has no third-party
-  packages.
+- **Supply chain.** Every GitHub Action and pre-commit hook is pinned to a full
+  commit SHA, and the repository rejects actions that are not; Dependabot proposes
+  the updates. The deployed code has no third-party packages. Checkouts in CI drop
+  the GitHub token once the code is fetched.
 - **No long-lived FamilyWall tokens.** The login asks for a session only, not a
   "remember me" token.
 - **Logs** contain no credentials or tokens and expire after 90 days.
+
+What to keep in mind when you deploy it:
+
+- **Your FamilyWall password is a Lambda environment variable.** AWS encrypts it at
+  rest, but anyone who can read the function's configuration in your AWS account can
+  see it. Keep that account to yourself, with multi-factor sign-in.
+- **The deploy key can change the function's code**, and code running in the
+  function can read that variable. Treat the `AWS_ACCESS_KEY_ID` and
+  `AWS_SECRET_ACCESS_KEY` secrets like the password itself, and delete the IAM
+  user's key if you stop deploying from GitHub.
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Running it locally
 

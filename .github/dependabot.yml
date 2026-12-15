@@ -1,0 +1,28 @@
+# Weekly pull requests for new versions of the tools around the code. The deployed
+# code itself has no dependencies. Keep Ruff at the same version in
+# requirements-dev.txt and .pre-commit-config.yaml when merging its updates.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      dev-tools:
+        patterns: ["*"]
+
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      hooks:
+        patterns: ["*"]
