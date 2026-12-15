@@ -16,9 +16,21 @@
                     "samples": [
                         "that's all",
                         "that's it",
+                        "no that's all",
+                        "no that's it",
                         "nothing else",
+                        "no nothing else",
+                        "nothing",
                         "I'm done",
-                        "done"
+                        "no I'm done",
+                        "done",
+                        "shut up",
+                        "be quiet",
+                        "quiet",
+                        "never mind",
+                        "no thanks that's all",
+                        "exit",
+                        "quit"
                     ]
                 },
                 {

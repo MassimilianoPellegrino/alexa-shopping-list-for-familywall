@@ -16,11 +16,28 @@
                     "samples": [
                         "basta",
                         "basta così",
+                        "basta grazie",
+                        "no basta",
+                        "no basta così",
+                        "no grazie basta",
                         "ho finito",
+                        "no ho finito",
                         "niente altro",
                         "nient'altro",
+                        "no niente",
+                        "niente",
                         "è tutto",
-                        "fine"
+                        "no è tutto",
+                        "fine",
+                        "zitta",
+                        "stai zitta",
+                        "no zitta",
+                        "silenzio",
+                        "lascia stare",
+                        "lascia perdere",
+                        "fermati",
+                        "chiudi",
+                        "esci"
                     ]
                 },
                 {
