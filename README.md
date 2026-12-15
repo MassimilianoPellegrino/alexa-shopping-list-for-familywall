@@ -178,8 +178,9 @@ pytest
 pytest --cov                    # the same, with the coverage of src/ per file
 ```
 
-The code is fully type-annotated and checked with `mypy --strict`; `ruff` runs
-with the pycodestyle, pyflakes, import-order, bugbear, pyupgrade and bandit rule sets.
+The code is fully type-annotated and checked with `mypy --strict`. The tests are
+type-checked too, without the annotations. `ruff` runs with the pycodestyle,
+pyflakes, import-order, bugbear, pyupgrade and bandit rule sets.
 
 The code is formatted with `ruff format`, so a diff shows only real changes, never
 spacing or line breaks. After `pre-commit install`, every `git commit` formats and

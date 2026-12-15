@@ -141,7 +141,7 @@ class FakeFamilyWall:
         self.http_errors = {}  # endpoint -> HTTP status to return
         self.reject_texts = set()  # taskcreate2 texts to refuse
         self._ids = itertools.count(1)
-        self._server = None
+        self._server: ThreadingHTTPServer | None = None
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -161,14 +161,18 @@ class FakeFamilyWall:
         ).start()
         return self
 
+    @property
+    def server(self) -> ThreadingHTTPServer:
+        assert self._server is not None, "start() the fake first"
+        return self._server
+
     def stop(self):
-        self._server.shutdown()
-        self._server.server_close()
+        self.server.shutdown()
+        self.server.server_close()
 
     @property
     def url(self):
-        host, port = self._server.server_address
-        return "http://%s:%d" % (host, port)
+        return "http://127.0.0.1:%d" % self.server.server_port
 
     # -- helpers for tests -------------------------------------------------
 
@@ -264,7 +268,7 @@ class FakeFamilyWall:
                     {
                         "locale": form.get("locale"),
                         "listType": form.get("tasklistType"),
-                        "suggestions": self.suggestions.get(form.get("locale"), []),
+                        "suggestions": self.suggestions.get(form.get("locale", ""), []),
                     }
                 ),
             )

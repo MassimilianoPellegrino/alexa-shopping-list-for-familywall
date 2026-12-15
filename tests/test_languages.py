@@ -69,10 +69,7 @@ def test_everyday_ways_to_stop_are_samples(path, said):
 
 
 def test_the_models_match_the_stop_phrase_generator():
-    import sys
-
-    sys.path.insert(0, str(MODELS.parent.parent.parent / "scripts"))
-    import stop_phrases
+    from scripts import stop_phrases
 
     for path in sorted(MODELS.glob("*.json")):
         (stop,) = (i for i in _model(path)["intents"] if i["name"] == "AMAZON.StopIntent")

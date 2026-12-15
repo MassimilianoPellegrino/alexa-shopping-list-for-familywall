@@ -21,8 +21,17 @@ exclude_also = ['if __name__ == "__main__":']  # the command line's startup line
 python_version = "3.14"
 strict = true
 mypy_path = "src"
-files = ["src", "scripts"]
+files = ["src", "scripts", "tests"]
 explicit_package_bases = true
+
+# Tests are not annotated: strict typing applies to the code, not to the tests.
+# The bodies of unannotated test functions are still type-checked.
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_calls = false
+check_untyped_defs = true
 
 [tool.ruff]
 target-version = "py314"

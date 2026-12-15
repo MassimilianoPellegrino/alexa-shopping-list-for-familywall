@@ -146,7 +146,8 @@ def test_every_name_and_synonym_leads_to_its_own_category(language):
     ],
 )
 def test_synonyms_find_italian_categories(said, expected):
-    assert best_match(said, _built_in("it")).name == expected
+    match = best_match(said, _built_in("it"))
+    assert match is not None and match.name == expected
 
 
 def test_a_name_beats_a_synonym():
