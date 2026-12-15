@@ -170,7 +170,9 @@ spacing or line breaks. After `pre-commit install`, every `git commit` formats a
 fixes the files being committed, and also checks for trailing whitespace, broken
 YAML, JSON or TOML, large files and keys pasted by mistake (see
 `.pre-commit-config.yaml`). If a hook changes a file, the commit stops: look at the
-change, `git add` it and commit again. CI checks the formatting too.
+change, `git add` it and commit again. CI checks the formatting too. The commit
+that first formatted the code is listed in `.git-blame-ignore-revs`, so blame
+views show who really wrote each line.
 
 ## CI/CD
 
