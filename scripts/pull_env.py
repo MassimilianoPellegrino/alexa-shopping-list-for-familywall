@@ -21,7 +21,7 @@ import sys
 DEFAULT_FUNCTION_NAME = "alexa-shopping-list-for-familywall"
 
 
-def find_aws():
+def find_aws() -> str | None:
     """Look for the AWS CLI on PATH and, on Windows, in its install folders.
 
     A terminal opened before the CLI was installed (or an editor's terminal)

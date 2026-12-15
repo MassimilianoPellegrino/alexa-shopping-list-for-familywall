@@ -14,7 +14,7 @@ addopts = "-ra"
 python_version = "3.14"
 strict = true
 mypy_path = "src"
-files = ["src"]
+files = ["src", "scripts"]
 explicit_package_bases = true
 
 [tool.ruff]
