@@ -42,3 +42,23 @@ def test_every_model_has_a_language_and_the_same_intents(path):
 
 def test_the_english_models_are_the_same():
     assert _model(MODELS / "en-US.json") == _model(MODELS / "en-GB.json")
+
+
+@pytest.mark.parametrize("path, said", [
+    ("it-IT.json", "no basta grazie"), ("it-IT.json", "zitta"), ("it-IT.json", "no grazie è tutto"),
+    ("en-US.json", "no thanks that's all"), ("en-GB.json", "never mind"),
+])
+def test_everyday_ways_to_stop_are_samples(path, said):
+    stop, = (i for i in _model(MODELS / path)["intents"] if i["name"] == "AMAZON.StopIntent")
+    assert said in stop["samples"]
+    assert len(set(stop["samples"])) == len(stop["samples"])
+
+
+def test_the_models_match_the_stop_phrase_generator():
+    import sys
+    sys.path.insert(0, str(MODELS.parent.parent.parent / "scripts"))
+    import stop_phrases
+
+    for path in sorted(MODELS.glob("*.json")):
+        stop, = (i for i in _model(path)["intents"] if i["name"] == "AMAZON.StopIntent")
+        assert stop["samples"] == stop_phrases.samples(path.stem[:2]), path.name

@@ -121,11 +121,13 @@ def handle(event: Event) -> Response:
     familywall.reset_session()
 
     request_type = request.get("type")
+    name = request.get("intent", {}).get("name") if request_type == "IntentRequest" else None
+    log.info("%s %s, %s, %s", request_type, name or "", locale,
+             "conversation" if _in_conversation(event) else "new session")
     if request_type == "LaunchRequest":
         return _ask(lang.launch, lang)
     if request_type == "IntentRequest":
         intent = request.get("intent", {})
-        name = intent.get("name")
         if name == "AddItemIntent":
             return _handle_add(intent, locale, lang, _in_conversation(event))
         if name == "AMAZON.HelpIntent":

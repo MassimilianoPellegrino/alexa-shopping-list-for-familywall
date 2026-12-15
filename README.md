@@ -130,6 +130,7 @@ sequenceDiagram
 | `template.yaml` | AWS SAM template: function, execution role, Alexa permission, log group |
 | `tests/` | Tests, with a fake FamilyWall server |
 | `scripts/pull_env.py` | Copies the Lambda's settings into a local `.env` file |
+| `scripts/stop_phrases.py` | Writes every way to end a conversation (*"no, basta grazie"*, *"no thanks, that's all"*) into the interaction models |
 | `.github/workflows/deploy.yml` | Lint, type check, template validation, tests and deploy |
 
 Everything in `src/`, and nothing else, is deployed to the Lambda.
