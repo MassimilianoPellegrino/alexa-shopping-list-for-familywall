@@ -1,5 +1,7 @@
 """The FamilyWall client against the fake server: login, cookies, retries, lists."""
 
+import socket
+
 import pytest
 
 from app import familywall as client
@@ -42,6 +44,32 @@ def test_missing_credentials_raise_auth_failed_without_calling_familywall(fw, mo
     with pytest.raises(client.AuthFailed):
         client.login()
     assert fw.calls == []
+
+
+@pytest.mark.parametrize("missing", ["tokenCsrf", "JSESSIONID"])
+def test_a_login_that_opens_no_session_fails(fw, missing):
+    fw.login_drops.add(missing)
+    with pytest.raises(client.AuthFailed, match="no token or JSESSIONID"):
+        client.login()
+
+
+def test_a_login_without_the_load_balancer_cookie_still_works_and_is_logged(fw, caplog):
+    """Calls may then land on a node without the session: the log says why."""
+    fw.login_drops.add("AWSALB")
+    client.login()
+    assert client._state.token
+    assert "no AWSALB cookie" in caplog.text
+
+
+def test_familywall_unreachable_is_not_a_wrong_password(fw, monkeypatch):
+    """Alexa must say "try again later", not "check email and password"."""
+    with socket.socket() as sock:  # a port nobody listens on once closed
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    monkeypatch.setenv("FW_BASE_URL", "http://127.0.0.1:%d" % port)
+    with pytest.raises(client.FamilyWallError, match="network error") as caught:
+        client.login()
+    assert not isinstance(caught.value, client.AuthFailed)
 
 
 @pytest.mark.parametrize("url", ["file:///etc/passwd", "ftp://example.com", "api.familywall.com"])
@@ -91,6 +119,15 @@ def test_gives_up_when_the_new_session_expires_too(fw):
     with pytest.raises(client.SessionExpired):
         client.get_lists()
     assert fw.logins == 2
+
+
+def test_a_lost_session_cookie_means_logging_in_again(fw):
+    """No request goes out with a CSRF token but without the session it belongs to."""
+    client.login()
+    client._jar.clear(domain="127.0.0.1", path="/", name="JSESSIONID")
+    assert client.get_lists()
+    assert fw.logins == 2
+    assert all("JSESSIONID" in cookies for endpoint, _, cookies, _ in fw.calls if endpoint != "log2in")
 
 
 def test_an_http_error_is_a_familywall_error(fw):
@@ -288,6 +325,38 @@ def test_a_refused_sync_token_downloads_everything_again(fw):
     assert "syncToken" not in fw.calls_to("tasksync")[-1][1]
 
 
+def test_an_unexpected_sync_answer_only_costs_the_hint(fw):
+    fw.odd_answers["tasksync"] = []  # a list instead of the sync object
+    client.add_items(["Mela"], IT)
+    assert fw.task_categories == {"Mela": "taskCategory/42_400"}  # the catalogue's aisle
+
+
+@pytest.mark.parametrize("endpoint", ["taskcategorysync", "tasksync", "taskgettasksuggestionswcat"])
+def test_a_password_changed_meanwhile_stops_at_the_first_refused_login(fw, endpoint):
+    """Other errors while looking for a category only cost the category. A refused
+    login stops everything at once: no more logins with a wrong password, which
+    could get the account locked, and the user hears that the password is wrong."""
+    client.resolve_list()  # a session opened with the old password
+    fw.password = "changed in the app"
+    fw.expire_on.add(endpoint)
+    with pytest.raises(client.AuthFailed):
+        client.add_items(["Latte"], IT)
+    assert fw.logins == 2  # the first one, then a single refused one
+    assert fw.created == []
+
+
+def test_a_refused_login_during_a_sync_of_changes_is_not_retried(fw):
+    """A refused sync token makes the client download everything again, but a
+    refused login must not: it would only try the wrong password once more."""
+    client.add_items(["Latte"], IT)  # from now on, syncs ask only for changes
+    fw.password = "changed in the app"
+    fw.expire_on.add("tasksync")
+    with pytest.raises(client.AuthFailed):
+        client.add_items(["Pane"], IT)
+    assert fw.logins == 2
+    assert fw.created == [(SYSTEM_LIST, "Latte")]
+
+
 def test_without_past_items_the_catalogue_still_works(fw):
     fw.http_errors["tasksync"] = 502
     client.add_items(["Candeline", "Mela"], IT)
@@ -332,6 +401,15 @@ def test_a_new_category_is_created_only_when_nothing_matches(fw):
         "partnerScope": "Family",
     }
     assert fw.task_categories["Sciarpa"] == fw.categories[-1]["metaId"]
+
+
+def test_a_new_category_without_an_id_adds_nothing(fw):
+    """Items never go to a category FamilyWall did not confirm."""
+    fw.odd_answers["taskcategoryput"] = {}
+    with pytest.raises(client.FamilyWallError, match="no category") as caught:
+        client.add_items(["Sciarpa"], IT, category="Regali")
+    assert caught.value.added == []
+    assert fw.created == []
 
 
 def test_a_refused_category_adds_nothing(fw):

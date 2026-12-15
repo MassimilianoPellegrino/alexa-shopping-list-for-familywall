@@ -134,6 +134,9 @@ class FakeFamilyWall:
         self.calls = []  # (endpoint, form, cookies, headers)
         self.logins = 0
         self.expire_next = 0  # answer the next N authed calls with 501
+        self.expire_on = set()  # endpoints whose next call finds the session expired
+        self.odd_answers = {}  # endpoint -> result to answer with, whatever was asked
+        self.login_drops = set()  # what log2in leaves out: "tokenCsrf", "JSESSIONID", "AWSALB"
         self.html_next = 0  # answer the next N authed calls with HTML
         self.http_errors = {}  # endpoint -> HTTP status to return
         self.reject_texts = set()  # taskcreate2 texts to refuse
@@ -236,8 +239,9 @@ class FakeFamilyWall:
             self.html_next -= 1
             self._send(req, 200, "<html><body>Please sign in</body></html>", content_type="text/html")
             return
-        if self.expire_next:
-            self.expire_next -= 1
+        if self.expire_next or endpoint in self.expire_on:
+            self.expire_next = max(0, self.expire_next - 1)
+            self.expire_on.discard(endpoint)
             self.sessions.pop(cookies.get("JSESSIONID"), None)
             self._json(req, _unauthenticated(endpoint))
             return
@@ -249,7 +253,9 @@ class FakeFamilyWall:
             self._json(req, _unauthenticated(endpoint))
             return
 
-        if endpoint == "taskgettasklists":
+        if endpoint in self.odd_answers:
+            self._json(req, _ok(self.odd_answers[endpoint]))
+        elif endpoint == "taskgettasklists":
             self._json(req, _ok(self.lists))
         elif endpoint == "taskgettasksuggestionswcat":
             self._json(
@@ -303,13 +309,14 @@ class FakeFamilyWall:
         jsid = "jsid-%d" % next(self._ids)
         token = "csrf-%d" % next(self._ids)
         self.sessions[jsid] = {"token": token, "node": NODE}
+        cookies = {
+            "JSESSIONID": "JSESSIONID=%s; Path=/; HttpOnly" % jsid,
+            "AWSALB": "AWSALB=%s; Path=/" % NODE,
+        }
         self._json(
             req,
-            _ok({"tokenCsrf": token}),
-            cookies=[
-                "JSESSIONID=%s; Path=/; HttpOnly" % jsid,
-                "AWSALB=%s; Path=/" % NODE,
-            ],
+            _ok({} if "tokenCsrf" in self.login_drops else {"tokenCsrf": token}),
+            cookies=[c for name, c in cookies.items() if name not in self.login_drops],
         )
 
     def _json(self, req, payload, cookies=()):

@@ -49,6 +49,13 @@ def test_an_unknown_command_fails(capsys):
     assert lambda_function.main(["delete"]) == 1
 
 
+def test_a_missing_dotenv_is_fine(tmp_path, monkeypatch):
+    """A fresh clone has no .env: the variables come from the environment."""
+    monkeypatch.setenv("FW_LIST_NAME", "from-env")
+    lambda_function._load_dotenv(str(tmp_path / ".env"))
+    assert os.environ["FW_LIST_NAME"] == "from-env"
+
+
 def test_dotenv_does_not_override_the_environment(tmp_path, monkeypatch):
     env_file = tmp_path / ".env"
     env_file.write_text(
