@@ -44,7 +44,7 @@ Parameters:
     Type: String
     Default: "true"
     AllowedValues: ["true", "false"]
-    Description: '"true": "latte e pane" becomes two items.'
+    Description: '"true": "milk and bread" becomes two items; "false" splits on commas only.'
   FunctionName:
     Type: String
     Default: alexa-shopping-list-for-familywall

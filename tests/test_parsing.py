@@ -1,3 +1,6 @@
+"""Speech parsing. Tests without a language use the default, Italian ("e" means
+"and"); the English ones pass ENGLISH and say so in their name."""
+
 import pytest
 
 from app.languages import ENGLISH

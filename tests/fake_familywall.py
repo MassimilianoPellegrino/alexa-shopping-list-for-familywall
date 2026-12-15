@@ -8,7 +8,7 @@ JSON answers wrapped in "a00") and reproduces the behaviour that matters:
 - authenticated calls need the session cookie, the CSRF token header and the
   AWSALB cookie of the node that holds the session. A request without AWSALB
   is treated as landing on another node, which doesn't know the session and
-  answers "not allowed by ruleset NOAUTHENT", like the real service did.
+  answers "not allowed by ruleset NOAUTHENT", as the real service does.
 
 It also serves the shopping data the skill reads: the family's lists (one of
 them the built-in shopping list, with a systemId), FamilyWall's catalogue of
@@ -73,6 +73,9 @@ class FakeFamilyWall:
     password = "correct horse battery staple"
 
     def __init__(self):
+        # A shopping list the family created (weekly shopping), placed first on
+        # purpose; FamilyWall's built-in shopping list (systemId, internal name);
+        # and a list of another type (chores).
         self.lists = [
             {"metaId": "taskList/42_1", "name": "Spesa settimanale", "taskListType": "SHOPPING_LIST"},
             {
@@ -104,7 +107,8 @@ class FakeFamilyWall:
             _category(300, "Fruits & Vegetables", "en"),
             _category(304, "Dairy & Eggs", "en"),
             _category(316, "Household", "en"),
-            _category(9001, "Farmaci"),
+            _category(9001, "Farmaci"),  # a category the family created (pharmacy)
+            # a to-do list category (urgent): never used for shopping items
             {"metaId": "taskCategory/42_9002", "name": "Urgenti", "taskListType": "TODOS"},
         ]
         self.tasks = [  # the family's past items
@@ -115,7 +119,7 @@ class FakeFamilyWall:
             _task(5, "Sale", 404, "2024-05-01T10:00:00.000Z"),
             _task(6, "Sale", None, "2026-11-09T10:00:00.000Z"),  # uncategorized: no hint
             _task(7, "Impasto pizza", 7777, "2025-03-01T10:00:00.000Z"),  # category deleted
-            _task(8, "Cheddar", 304, "2026-12-01T10:00:00.000Z"),  # added in English
+            _task(8, "Cheddar", 304, "2026-12-01T10:00:00.000Z"),  # English category: unseen in Italian
             _task(9, "Chiamare idraulico", 9002, "2025-02-02T10:00:00.000Z", "taskList/42_3"),
         ]
         self.version = 0  # bumped on every change: the sync token

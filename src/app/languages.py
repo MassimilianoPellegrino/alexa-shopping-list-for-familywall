@@ -9,6 +9,7 @@ they are what the user hears.
 import re
 from dataclasses import dataclass
 
+# Used when a request carries no locale, and by the command line without a LOCALE.
 DEFAULT_LOCALE = "it-IT"
 
 

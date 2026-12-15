@@ -5,8 +5,8 @@ categories and suggestions it downloads.
 
 Matching works on "stems": lowercase, no accents, no punctuation or emoji,
 filler words dropped, and each word cut before its final vowels (after a
-final "s"). So "Mozzarelle" and "mozzarella", "verdure" and "Verdura",
-"apples" and "Apple" compare equal.
+final "s"). So "apples" and "Apple" compare equal, as do Italian plurals and
+singulars such as "Mozzarelle" and "mozzarella".
 """
 
 import difflib
@@ -15,8 +15,9 @@ import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-# Words that carry no meaning in category or item names ("Fruits and Vegetables",
-# "Carne & Pesce", "Festa di compleanno").
+# Filler words that carry no meaning in category or item names: "and", "of"... as in
+# "Fruits and Vegetables", and their Italian counterparts "e", "di"... as in
+# "Carne & Pesce" (meat and fish) or "Festa di compleanno" (birthday party).
 _FILLERS = frozenset(
     {
         "e",

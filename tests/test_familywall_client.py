@@ -50,7 +50,7 @@ def test_a_base_url_that_is_not_http_is_refused(fw, monkeypatch, url):
     assert fw.calls == []
 
 
-# -- the load balancer cookie (regression for the NOAUTHENT bug) ------------
+# -- the load balancer cookie --------------------------------------------------
 
 
 def test_authenticated_calls_send_back_every_cookie(fw):
@@ -61,7 +61,8 @@ def test_authenticated_calls_send_back_every_cookie(fw):
 
 
 def test_without_awsalb_the_request_reaches_a_node_without_the_session(fw):
-    """The original bug: dropping AWSALB makes FamilyWall answer NOAUTHENT."""
+    """Without the AWSALB cookie the request reaches a node that doesn't know the
+    session, and FamilyWall answers "not allowed by ruleset NOAUTHENT"."""
     client.login()
     client._jar.clear(domain="127.0.0.1", path="/", name="AWSALB")
     with pytest.raises(client.SessionExpired, match="NOAUTHENT"):
@@ -125,7 +126,8 @@ def test_a_configured_list_id_without_a_name_is_spoken_as_the_shopping_list(fw, 
 
 
 def test_without_configuration_the_built_in_shopping_list_is_used(fw):
-    """Not the first shopping list ("Spesa settimanale"): the family's own one, with a systemId."""
+    """The built-in shopping list (the one with a systemId) wins, even when another
+    shopping list comes first."""
     assert client.resolve_list() == TargetList(SYSTEM_LIST, None, True)
 
 

@@ -423,7 +423,7 @@ def add_items(items: list[str], category: str | None = None, locale: str = DEFAU
             number = categories.lookup(_suggestion_table(locale), text)
             category_id = "taskCategory/%s_%s" % (family, number) if number else ""
         try:
-            # Same fields as the web app's quick-add (checked on a real account)
+            # The same fields FamilyWall's web app sends when adding an item
             _call(
                 "taskcreate2",
                 {

@@ -18,7 +18,7 @@ MODELS = pathlib.Path(__file__).parent.parent / "skill-package" / "interactionMo
         ("en-GB", ENGLISH),
         ("en-IN", ENGLISH),
         ("de-DE", ENGLISH),  # no German: English is the fallback
-        (None, ITALIAN),  # no locale in the request: the original language
+        (None, ITALIAN),  # no locale in the request: DEFAULT_LOCALE, Italian
     ],
 )
 def test_language_for_locale(locale, language):
