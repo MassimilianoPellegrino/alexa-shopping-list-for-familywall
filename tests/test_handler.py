@@ -119,7 +119,7 @@ def _reprompt(response):
 
 def test_in_a_conversation_the_skill_asks_for_more(fw):
     response = lambda_handler(intent("AddItemIntent", item="latte", new=False))
-    assert speech(response) == "Ho aggiunto Latte alla lista della spesa. Altro?"
+    assert speech(response) == "Ho aggiunto Latte alla lista della spesa. Vuoi aggiungere altro?"
     assert ends_session(response) is False
     assert _reprompt(response).startswith("Vuoi aggiungere altro?")
 
@@ -127,7 +127,7 @@ def test_in_a_conversation_the_skill_asks_for_more(fw):
 def test_in_a_conversation_a_category_is_confirmed_before_asking(fw):
     response = lambda_handler(intent("AddItemIntent", item="burro nella categoria formaggi", new=False))
     assert speech(response) == (
-        "Ho aggiunto Burro alla lista della spesa, nella categoria Latte e Formaggi. Altro?"
+        "Ho aggiunto Burro alla lista della spesa, nella categoria Latte e Formaggi. Vuoi aggiungere altro?"
     )
     assert ends_session(response) is False
 

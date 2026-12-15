@@ -85,9 +85,9 @@ sequenceDiagram
   (*"nella nuova categoria Regali"*).
 - **One sentence or a conversation.** *"Alexa, chiedi a family wall di aggiungere
   latte"* adds and ends. *"Alexa, avvia family wall"* opens a conversation: after
-  each addition Alexa asks *"Altro?"* (*"Anything else?"*) and keeps listening, so
-  the next *"aggiungi pane"* needs neither *Alexa* nor the skill's name, until the
-  user says *no*, *basta* or *stop*.
+  each addition Alexa asks *"Vuoi aggiungere altro?"* (*"Anything else?"*) and
+  keeps listening, so the next *"aggiungi pane"* needs neither *Alexa* nor the
+  skill's name, until the user says *no*, *basta* or *stop*.
 - **Honest replies.** Wrong credentials, FamilyWall being down and partial failures
   each get their own spoken message (*"Ho aggiunto solo Latte, poi Family Wall ha
   dato errore."*).

@@ -149,7 +149,7 @@ def handle(event: Event) -> Response:
             return _handle_add(intent, locale, lang, _in_conversation(event))
         if name == "AMAZON.HelpIntent":
             return _ask(lang.help, lang)
-        if name == "AMAZON.YesIntent":  # "sì" to "Altro?"
+        if name == "AMAZON.YesIntent":  # "sì" to "Vuoi aggiungere altro?"
             return _ask(lang.ask_again, lang)
         if name in (
             "AMAZON.NoIntent",
