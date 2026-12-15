@@ -18,6 +18,8 @@ class Language:
     conjunction: str  # splits items ("latte e pane") and joins them back
     trailing: re.Pattern[str]  # a trailing "to the shopping list", to drop
     category: re.Pattern[str]  # groups: items, name (and before, for "the X category")
+    article: re.Pattern[str]  # a leading "il", "una", "dello", "the"..., dropped from each item
+    affirmation: re.Pattern[str]  # a leading "sì", "ok"..., dropped from what was said
     # Replies. {items}, {where}, {name}, {category} are filled in.
     launch: str
     ask_again: str
@@ -51,6 +53,17 @@ ITALIAN = Language(
     category=re.compile(
         r"^(?P<items>.*?)(?:^|\s+)(?:nella|alla|nel|in|sotto(?:\s+la)?|per\s+la)\s+"
         r"categoria(?:\s+(?P<name>.*?))?\s*$",
+        re.IGNORECASE,
+    ),
+    # "il latte", "una bacinella", "dello zucchero", "l'acqua", "un'arancia"
+    article=re.compile(
+        r"^(?:(?:il|lo|la|i|gli|le|un|uno|una|del|dello|della|dei|degli|delle)\s+"
+        r"|(?:l|un|dell)['’]\s*)",
+        re.IGNORECASE,
+    ),
+    # "sì, aggiungi pane" may reach the item as "sì pane" or "sì aggiungi pane"
+    affirmation=re.compile(
+        r"^(?:sì|si|ok|okay)\b[\s,.!]*(?:(?:aggiungi|metti|segna|inserisci|compra)\b\s*)?",
         re.IGNORECASE,
     ),
     launch="Dimmi cosa aggiungere alla lista, per esempio: aggiungi latte.",
@@ -91,6 +104,10 @@ ENGLISH = Language(
         r"^(?P<items>.*)(?:^|\s+)(?:in|into|to|under|on)\s+(?:the\s+)?"
         r"(?:category(?:\s+(?P<name>.*?))?|(?P<before>.+?)\s+category)\s*$",
         re.IGNORECASE,
+    ),
+    article=re.compile(r"^(?:the|a|an|some)\s+", re.IGNORECASE),
+    affirmation=re.compile(
+        r"^(?:yes|yeah|yep|ok|okay|sure)\b[\s,.!]*(?:(?:add|put|buy)\b\s*)?", re.IGNORECASE
     ),
     launch="Tell me what to add to the list, for example: add milk.",
     ask_again="What would you like to add?",

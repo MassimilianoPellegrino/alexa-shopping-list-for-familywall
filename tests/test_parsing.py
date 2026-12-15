@@ -34,6 +34,51 @@ def test_does_not_split_inside_words():
     assert parse_items("pere, mele") == ["Pere", "Mele"]
 
 
+@pytest.mark.parametrize(
+    "spoken, items",
+    [
+        ("il latte", ["Latte"]),
+        ("una bacinella", ["Bacinella"]),
+        ("il latte e una bacinella", ["Latte", "Bacinella"]),
+        ("lo zucchero, gli spaghetti e i pomodori", ["Zucchero", "Spaghetti", "Pomodori"]),
+        ("dello zucchero e delle mele", ["Zucchero", "Mele"]),
+        ("l'acqua e un'arancia", ["Acqua", "Arancia"]),
+        ("latte, la bacinella e formaggio e il pollo", ["Latte", "Bacinella", "Formaggio", "Pollo"]),
+        ("il latte e latte", ["Latte"]),
+    ],
+)
+def test_drops_a_leading_article_from_each_item(spoken, items):
+    assert parse_items(spoken) == items
+
+
+def test_keeps_words_that_only_start_like_an_article():
+    assert parse_items("lievito, uova e insalata") == ["Lievito", "Uova", "Insalata"]
+
+
+def test_an_item_that_is_only_an_article_stays():
+    assert parse_items("la") == ["La"]
+
+
+def test_drops_the_article_before_a_category():
+    assert parse_request("il latte nella categoria colazione") == (["Latte"], "Colazione")
+
+
+@pytest.mark.parametrize(
+    "spoken",
+    ["sì pane", "sì, pane", "si aggiungi pane", "sì, aggiungi il pane", "ok metti pane", "Ok, pane"],
+)
+def test_drops_a_leading_yes(spoken):
+    assert parse_request(spoken) == (["Pane"], None)
+
+
+def test_a_yes_alone_is_nothing_to_add():
+    assert parse_request("sì") == ([], None)
+
+
+def test_keeps_words_that_only_start_like_yes():
+    assert parse_items("sicilia, okra") == ["Sicilia", "Okra"]
+
+
 def test_split_on_e_can_be_turned_off(monkeypatch):
     monkeypatch.setenv("FW_SPLIT_AND", "false")
     assert parse_items("sale e pepe, latte") == ["Sale e pepe", "Latte"]
@@ -137,6 +182,20 @@ def test_english_the_last_preposition_starts_the_category():
 
 def test_english_without_a_category():
     assert parse_request("milk in a bottle", ENGLISH) == (["Milk in a bottle"], None)
+
+
+@pytest.mark.parametrize(
+    "spoken, items",
+    [
+        ("the milk and a banana", ["Milk", "Banana"]),
+        ("some eggs, an apple and bread", ["Eggs", "Apple", "Bread"]),
+        ("yes, add the milk", ["Milk"]),
+        ("yeah put bread", ["Bread"]),
+        ("yesterday's paper and anchovies", ["Yesterday's paper", "Anchovies"]),
+    ],
+)
+def test_english_drops_articles_and_a_leading_yes(spoken, items):
+    assert parse_request(spoken, ENGLISH) == (items, None)
 
 
 def test_english_split_on_and_can_be_turned_off(monkeypatch):

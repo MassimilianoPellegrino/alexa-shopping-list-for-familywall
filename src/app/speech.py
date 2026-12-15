@@ -10,6 +10,11 @@ def _strip_list(text: str, lang: Language) -> str:
     return lang.trailing.sub("", text.strip()).strip()
 
 
+def _strip_article(item: str, lang: Language) -> str:
+    """Drop a leading article: "il latte" -> "latte". An article alone stays."""
+    return lang.article.sub("", item, count=1).strip() or item
+
+
 def _capitalize(text: str) -> str:
     return text[0].upper() + text[1:] if text else text
 
@@ -19,7 +24,7 @@ def parse_request(raw: str | None, lang: Language = ITALIAN) -> tuple[list[str],
 
     The category is None when the user named none.
     """
-    text = _strip_list(raw or "", lang)
+    text = lang.affirmation.sub("", _strip_list(raw or "", lang), count=1)
     category: str | None = None
     match = lang.category.match(text)
     if match:
@@ -32,6 +37,9 @@ def parse_request(raw: str | None, lang: Language = ITALIAN) -> tuple[list[str],
 def parse_items(raw: str | None, lang: Language = ITALIAN) -> list[str]:
     """Split "latte, pane e uova" into ["Latte", "Pane", "Uova"] (deduplicated).
 
+    A leading article is dropped from each item: "il latte e una bacinella" gives
+    ["Latte", "Bacinella"], so the item matches FamilyWall's catalog and history.
+
     FW_SPLIT_AND=false splits on commas only, for items like "sale e pepe".
     """
     text = _strip_list(raw or "", lang)
@@ -42,7 +50,7 @@ def parse_items(raw: str | None, lang: Language = ITALIAN) -> list[str]:
     items: list[str] = []
     seen: set[str] = set()
     for part in parts:
-        item = part.strip(" .")
+        item = _strip_article(part.strip(" ."), lang)
         if item and item.lower() not in seen:
             seen.add(item.lower())
             items.append(_capitalize(item))

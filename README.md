@@ -73,7 +73,9 @@ sequenceDiagram
   categoria latticini"* in *Latte & Formaggi*.
 - **Several items per sentence.** Commas and the word *e* / *and* split items;
   duplicates are dropped and a trailing *"alla lista della spesa"* / *"to my
-  shopping list"* is ignored. Splitting on *e* / *and* can be turned off for items
+  shopping list"* is ignored. A leading article goes too: *"il latte e una
+  bacinella"* adds *Latte* and *Bacinella*, so they match FamilyWall's catalogue
+  and the family's history. Splitting on *e* / *and* can be turned off for items
   like *"sale e pepe"*.
 - **The family's real shopping list.** By default items go to FamilyWall's built-in
   shopping list, not just to whichever shopping list comes first.
@@ -97,7 +99,8 @@ sequenceDiagram
   latte"* adds and ends. *"Alexa, avvia family wall"* opens a conversation: after
   each addition Alexa asks *"Vuoi aggiungere altro?"* (*"Anything else?"*) and
   keeps listening, so the next *"aggiungi pane"* needs neither *Alexa* nor the
-  skill's name, until the user says *no*, *basta* or *stop*.
+  skill's name, until the user says *no*, *basta* or *stop*. Answering *"sì,
+  aggiungi pane"* (*"yes, add bread"*) adds the bread at once.
 - **Honest replies.** Wrong credentials, FamilyWall being down and partial failures
   each get their own spoken message (*"Ho aggiunto solo Latte, poi Family Wall ha
   dato errore."*).

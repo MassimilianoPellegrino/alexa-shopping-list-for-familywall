@@ -243,7 +243,12 @@
                         "compra {item}",
                         "comprare {item}",
                         "devo comprare {item}",
-                        "ricordami di comprare {item}"
+                        "ricordami di comprare {item}",
+                        "sì aggiungi {item}",
+                        "sì metti {item}",
+                        "sì compra {item}",
+                        "ok aggiungi {item}",
+                        "ok metti {item}"
                     ]
                 }
             ],
