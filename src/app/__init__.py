@@ -1,4 +1,4 @@
-"""Alexa skill (Italian and English) that adds items to the FamilyWall shopping list.
+"""Alexa skill (English and Italian) that adds items to the FamilyWall shopping list.
 
 Modules:
   config      settings read from environment variables

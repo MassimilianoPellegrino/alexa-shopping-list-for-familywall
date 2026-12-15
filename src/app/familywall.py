@@ -29,7 +29,6 @@ log = logging.getLogger(__name__)
 
 DEFAULT_BASE_URL = "https://api.familywall.com"
 TIMEOUT = 3  # seconds per call; Alexa allows about 8 seconds in total
-DEFAULT_LOCALE = "it_IT"  # FamilyWall's form of a locale
 SHOPPING_LIST = "SHOPPING_LIST"
 NEW_CATEGORY_EMOJI = "\U0001f3f7\ufe0f"  # label, the app's default for a new category
 
@@ -387,7 +386,7 @@ def create_category(name: str, list_id: str, locale: str) -> Category:
     return Category(str(result["metaId"]), str(result.get("name") or name))
 
 
-def add_items(items: list[str], category: str | None = None, locale: str = DEFAULT_LOCALE) -> AddResult:
+def add_items(items: list[str], locale: str, category: str | None = None) -> AddResult:
     """Add the items one by one, and say where they went.
 
     With `category`, all items go to the existing category that best matches

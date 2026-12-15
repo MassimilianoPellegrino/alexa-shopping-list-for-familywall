@@ -96,7 +96,7 @@ def _handle_add(intent: dict[str, Any], locale: str | None, lang: Language, conv
     if not items:
         return _ask(lang.nothing_to_add, lang)
     try:
-        result = familywall.add_items(items, category=category, locale=familywall_locale(locale))
+        result = familywall.add_items(items, familywall_locale(locale), category=category)
     except familywall.AuthFailed:
         log.exception("login failed")
         return reply(lang.login_failed)

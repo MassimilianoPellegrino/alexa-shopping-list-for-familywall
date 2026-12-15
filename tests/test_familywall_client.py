@@ -5,6 +5,8 @@ import pytest
 from app import familywall as client
 from app.familywall import TargetList
 
+IT = "it_IT"  # most tests here use the Italian catalogue; English ones pass "en_US"
+
 SYSTEM_LIST = "taskList/42_2"
 
 
@@ -163,7 +165,7 @@ def test_no_shopping_list_is_an_error(fw):
 
 
 def test_items_are_added_one_by_one_to_the_list(fw):
-    result = client.add_items(["Detersivo", "Spugne"])
+    result = client.add_items(["Detersivo", "Spugne"], IT)
     assert (result.added, result.list_name, result.category) == (["Detersivo", "Spugne"], None, None)
     assert fw.created == [(SYSTEM_LIST, "Detersivo"), (SYSTEM_LIST, "Spugne")]
 
@@ -171,7 +173,7 @@ def test_items_are_added_one_by_one_to_the_list(fw):
 def test_a_failure_reports_the_items_already_added(fw):
     fw.reject_texts = {"Pane"}
     with pytest.raises(client.FamilyWallError) as caught:
-        client.add_items(["Latte", "Pane", "Uova"])
+        client.add_items(["Latte", "Pane", "Uova"], IT)
     assert caught.value.added == ["Latte"]
     assert fw.created == [(SYSTEM_LIST, "Latte")]
 
@@ -180,7 +182,7 @@ def test_a_failure_reports_the_items_already_added(fw):
 
 
 def test_each_item_goes_to_its_suggested_category(fw):
-    client.add_items(["Mozzarelle", "pane", "Fior di latte", "Pesce", "Pesci", "Detersivo"])
+    client.add_items(["Mozzarelle", "pane", "Fior di latte", "Pesce", "Pesci", "Detersivo"], IT)
     assert fw.task_categories == {
         "Mozzarelle": "taskCategory/42_403",  # plural of a suggestion
         "pane": "taskCategory/42_402",  # any case
@@ -194,27 +196,27 @@ def test_each_item_goes_to_its_suggested_category(fw):
 
 
 def test_suggestions_follow_the_locale(fw):
-    client.add_items(["Milk", "Latte"], locale="en_US")
+    client.add_items(["Milk", "Latte"], "en_US")
     assert fw.task_categories == {"Milk": "taskCategory/42_304", "Latte": ""}
 
 
 def test_the_suggestion_catalogue_is_downloaded_once(fw):
-    client.add_items(["Latte"])
+    client.add_items(["Latte"], IT)
     client.reset_session()
-    client.add_items(["Pane"])
+    client.add_items(["Pane"], IT)
     assert len(fw.calls_to("taskgettasksuggestionswcat")) == 1
 
 
 def test_without_suggestions_items_are_still_added(fw):
     fw.http_errors["tasksync"] = 502
     fw.http_errors["taskgettasksuggestionswcat"] = 502
-    assert client.add_items(["Latte"]).added == ["Latte"]
+    assert client.add_items(["Latte"], IT).added == ["Latte"]
     assert fw.task_categories == {"Latte": ""}
 
 
 def test_a_list_that_is_not_for_shopping_gets_no_categories(fw, monkeypatch):
     monkeypatch.setenv("FW_LIST_NAME", "Lavori")
-    result = client.add_items(["Latte"], category="Frutta")
+    result = client.add_items(["Latte"], IT, category="Frutta")
     assert result.category is None
     assert fw.task_categories == {"Latte": ""}
     assert not fw.calls_to("taskgettasksuggestionswcat")
@@ -225,7 +227,7 @@ def test_a_list_that_is_not_for_shopping_gets_no_categories(fw, monkeypatch):
 
 
 def test_an_item_goes_where_the_family_put_it_last_time(fw):
-    client.add_items(["Candeline", "candelina", "Grissini"])
+    client.add_items(["Candeline", "candelina", "Grissini"], IT)
     assert fw.task_categories == {
         "Candeline": "taskCategory/42_410",  # not in the catalogue
         "candelina": "taskCategory/42_410",  # singular, any case
@@ -234,12 +236,12 @@ def test_an_item_goes_where_the_family_put_it_last_time(fw):
 
 
 def test_the_familys_habit_beats_the_catalogue(fw):
-    client.add_items(["Mela", "Pane"])
+    client.add_items(["Mela", "Pane"], IT)
     assert fw.task_categories == {"Mela": "taskCategory/42_404", "Pane": "taskCategory/42_402"}
 
 
 def test_past_items_without_a_usable_category_are_no_hint(fw):
-    client.add_items(["Sale", "Impasto pizza", "Cheddar", "Chiamare idraulico"])
+    client.add_items(["Sale", "Impasto pizza", "Cheddar", "Chiamare idraulico"], IT)
     assert fw.task_categories == {
         "Sale": "taskCategory/42_404",  # the newest has no category: the one before counts
         "Impasto pizza": "",  # its category was deleted
@@ -249,22 +251,22 @@ def test_past_items_without_a_usable_category_are_no_hint(fw):
 
 
 def test_past_items_follow_the_locale(fw):
-    client.add_items(["Cheddar"], locale="en_US")
+    client.add_items(["Cheddar"], "en_US")
     assert fw.task_categories == {"Cheddar": "taskCategory/42_304"}
 
 
 def test_an_item_added_by_voice_is_remembered(fw):
-    client.add_items(["Sciarpa"], category="Casa")
+    client.add_items(["Sciarpa"], IT, category="Casa")
     client.reset_session()
-    client.add_items(["Sciarpe"])
+    client.add_items(["Sciarpe"], IT)
     assert fw.task_categories["Sciarpe"] == "taskCategory/42_410"
 
 
 def test_only_changes_are_downloaded_after_the_first_time(fw):
     start = fw.version
-    client.add_items(["Latte"])
+    client.add_items(["Latte"], IT)
     client.reset_session()
-    client.add_items(["Pane"])
+    client.add_items(["Pane"], IT)
     for endpoint in ("tasksync", "taskcategorysync"):
         first, second = (form for _, form, _, _ in fw.calls_to(endpoint))
         assert "syncToken" not in first
@@ -272,23 +274,23 @@ def test_only_changes_are_downloaded_after_the_first_time(fw):
 
 
 def test_a_deleted_category_stops_being_a_hint(fw):
-    client.add_items(["Latte"])
+    client.add_items(["Latte"], IT)
     fw.delete_category("taskCategory/42_410")
-    client.add_items(["Candeline"])
+    client.add_items(["Candeline"], IT)
     assert fw.task_categories["Candeline"] == ""
 
 
 def test_a_refused_sync_token_downloads_everything_again(fw):
-    client.add_items(["Latte"])
+    client.add_items(["Latte"], IT)
     fw.refuse_sync_tokens = True
-    client.add_items(["Candeline"])
+    client.add_items(["Candeline"], IT)
     assert fw.task_categories["Candeline"] == "taskCategory/42_410"
     assert "syncToken" not in fw.calls_to("tasksync")[-1][1]
 
 
 def test_without_past_items_the_catalogue_still_works(fw):
     fw.http_errors["tasksync"] = 502
-    client.add_items(["Candeline", "Mela"])
+    client.add_items(["Candeline", "Mela"], IT)
     assert fw.task_categories == {"Candeline": "", "Mela": "taskCategory/42_400"}
 
 
@@ -296,7 +298,7 @@ def test_without_past_items_the_catalogue_still_works(fw):
 
 
 def test_an_existing_category_is_used_for_every_item(fw):
-    result = client.add_items(["Burro", "Mozzarella"], category="Formaggi")
+    result = client.add_items(["Burro", "Mozzarella"], IT, category="Formaggi")
     assert (result.category, result.category_created) == ("Latte & Formaggi", False)
     assert fw.task_categories == {"Burro": "taskCategory/42_403", "Mozzarella": "taskCategory/42_403"}
     assert not fw.created_categories
@@ -304,21 +306,21 @@ def test_an_existing_category_is_used_for_every_item(fw):
 
 
 def test_built_in_categories_answer_to_their_synonyms(fw):
-    result = client.add_items(["Yogurt"], category="Latticini")
+    result = client.add_items(["Yogurt"], IT, category="Latticini")
     assert (result.category, result.category_created) == ("Latte & Formaggi", False)
 
 
 def test_the_familys_own_categories_can_be_chosen(fw):
-    assert client.add_items(["Aspirina"], category="Farmacia").category == "Farmaci"
+    assert client.add_items(["Aspirina"], IT, category="Farmacia").category == "Farmaci"
 
 
 @pytest.mark.parametrize("spoken", ["Vegetables", "Urgenti"])
 def test_categories_of_other_languages_or_lists_are_not_candidates(fw, spoken):
-    assert client.add_items(["Latte"], category=spoken).category_created
+    assert client.add_items(["Latte"], IT, category=spoken).category_created
 
 
 def test_a_new_category_is_created_only_when_nothing_matches(fw):
-    result = client.add_items(["Sciarpa"], category="Regali")
+    result = client.add_items(["Sciarpa"], IT, category="Regali")
     assert (result.category, result.category_created) == ("Regali", True)
     (form,) = fw.created_categories
     assert form == {
@@ -335,6 +337,6 @@ def test_a_new_category_is_created_only_when_nothing_matches(fw):
 def test_a_refused_category_adds_nothing(fw):
     fw.http_errors["taskcategoryput"] = 500
     with pytest.raises(client.FamilyWallError) as caught:
-        client.add_items(["Sciarpa"], category="Regali")
+        client.add_items(["Sciarpa"], IT, category="Regali")
     assert caught.value.added == []
     assert fw.created == []

@@ -13,12 +13,12 @@ MODELS = pathlib.Path(__file__).parent.parent / "skill-package" / "interactionMo
 @pytest.mark.parametrize(
     "locale, language",
     [
-        ("it-IT", ITALIAN),
         ("en-US", ENGLISH),
         ("en-GB", ENGLISH),
         ("en-IN", ENGLISH),
+        ("it-IT", ITALIAN),
         ("de-DE", ENGLISH),  # no German: English is the fallback
-        (None, ITALIAN),  # no locale in the request: DEFAULT_LOCALE, Italian
+        (None, ENGLISH),  # no locale in the request: DEFAULT_LOCALE, English
     ],
 )
 def test_language_for_locale(locale, language):
@@ -27,7 +27,7 @@ def test_language_for_locale(locale, language):
 
 def test_familywall_spells_locales_with_an_underscore():
     assert familywall_locale("en-GB") == "en_GB"
-    assert familywall_locale(None) == "it_IT"
+    assert familywall_locale(None) == "en_US"
 
 
 def _model(path):

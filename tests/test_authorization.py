@@ -7,8 +7,8 @@ import pytest
 from lambda_function import lambda_handler
 from tests.helpers import SKILL_ID, USER_ID, launch, speech
 
-DENIED = "Questa skill non è autorizzata."
-WELCOME = "Dimmi cosa aggiungere alla lista, per esempio: aggiungi latte."
+DENIED = "This skill is not authorized."
+WELCOME = "Tell me what to add to the list, for example: add milk."
 
 
 @pytest.mark.parametrize(

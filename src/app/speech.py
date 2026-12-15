@@ -3,7 +3,7 @@
 import re
 
 from app.config import env
-from app.languages import ITALIAN, Language
+from app.languages import Language
 
 
 def _strip_list(text: str, lang: Language) -> str:
@@ -19,7 +19,7 @@ def _capitalize(text: str) -> str:
     return text[0].upper() + text[1:] if text else text
 
 
-def parse_request(raw: str | None, lang: Language = ITALIAN) -> tuple[list[str], str | None]:
+def parse_request(raw: str | None, lang: Language) -> tuple[list[str], str | None]:
     """Split "milk and butter to the dairy category" into the items and the category.
 
     The category is None when the user named none.
@@ -34,7 +34,7 @@ def parse_request(raw: str | None, lang: Language = ITALIAN) -> tuple[list[str],
     return parse_items(text, lang), category
 
 
-def parse_items(raw: str | None, lang: Language = ITALIAN) -> list[str]:
+def parse_items(raw: str | None, lang: Language) -> list[str]:
     """Split "milk, bread and eggs" into ["Milk", "Bread", "Eggs"] (deduplicated).
 
     A leading article is dropped from each item: "the milk and a banana" gives
@@ -57,13 +57,13 @@ def parse_items(raw: str | None, lang: Language = ITALIAN) -> list[str]:
     return items
 
 
-def join_items(items: list[str], lang: Language = ITALIAN) -> str:
+def join_items(items: list[str], lang: Language) -> str:
     """Join items as a sentence: "a, b e c", "a, b and c"."""
     if len(items) <= 1:
         return "".join(items)
     return ", ".join(items[:-1]) + " %s " % lang.conjunction + items[-1]
 
 
-def say_name(name: str, lang: Language = ITALIAN) -> str:
+def say_name(name: str, lang: Language) -> str:
     """A FamilyWall name as Alexa should read it: "Dairy & Eggs" -> "Dairy and Eggs"."""
     return " ".join(name.replace("&", " %s " % lang.conjunction).split())

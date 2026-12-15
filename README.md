@@ -364,11 +364,13 @@ Then talk to the real FamilyWall from the terminal:
 
 ```
 python src/lambda_function.py list                              # your lists, with type and ID
-python src/lambda_function.py categories en-US                  # the categories that can be named
-python src/lambda_function.py add "milk, bread and eggs" en-US  # really adds the items
+python src/lambda_function.py categories                        # the categories that can be named
+python src/lambda_function.py add "milk, bread and eggs"        # really adds the items
+python src/lambda_function.py add "latte, pane e uova" it-IT    # the same, in Italian
 ```
 
-Without a locale, the commands use Italian (`it-IT`).
+Without a locale, the commands use English (`en-US`), as does a request whose
+language the skill doesn't speak.
 
 `.env` is read only from the command line, never on the Lambda. It contains your
 FamilyWall password in plain text: see [Security](#security).

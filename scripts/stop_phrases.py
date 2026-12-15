@@ -18,6 +18,31 @@ import pathlib
 MODELS = pathlib.Path(__file__).resolve().parent.parent / "skill-package" / "interactionModels" / "custom"
 
 PHRASES = {
+    "en": {
+        "openings": ["", "no", "no thanks", "okay"],
+        "cores": [
+            "that's all",
+            "that's it",
+            "that's everything",
+            "nothing else",
+            "nothing",
+            "I'm done",
+            "we're done",
+            "done",
+            "all done",
+            "I'm good",
+            "I'm all set",
+            "all set",
+            "shut up",
+            "be quiet",
+            "quiet",
+            "never mind",
+            "stop",
+            "exit",
+            "quit",
+        ],
+        "closings": ["", "thanks", "thank you"],
+    },
     "it": {
         "openings": ["", "no", "no grazie", "ok"],
         "cores": [
@@ -46,31 +71,6 @@ PHRASES = {
             "stop",
         ],
         "closings": ["", "grazie"],
-    },
-    "en": {
-        "openings": ["", "no", "no thanks", "okay"],
-        "cores": [
-            "that's all",
-            "that's it",
-            "that's everything",
-            "nothing else",
-            "nothing",
-            "I'm done",
-            "we're done",
-            "done",
-            "all done",
-            "I'm good",
-            "I'm all set",
-            "all set",
-            "shut up",
-            "be quiet",
-            "quiet",
-            "never mind",
-            "stop",
-            "exit",
-            "quit",
-        ],
-        "closings": ["", "thanks", "thank you"],
     },
 }
 

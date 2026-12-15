@@ -14,18 +14,29 @@ def test_list_prints_every_list(fw, capsys):
 def test_categories_prints_the_ones_that_can_be_named(fw, capsys):
     assert lambda_function.main(["categories"]) == 0
     out = capsys.readouterr().out
-    assert "Latte & Formaggi" in out and "Farmaci" in out
-    assert "Fruits & Vegetables" not in out
+    assert "Dairy & Eggs" in out and "Farmaci" in out
+    assert "Latte & Formaggi" not in out
+
+
+def test_categories_in_another_language(fw, capsys):
+    assert lambda_function.main(["categories", "it-IT"]) == 0
+    out = capsys.readouterr().out
+    assert "Latte & Formaggi" in out and "Dairy & Eggs" not in out
 
 
 def test_add_parses_and_adds(fw, capsys):
-    assert lambda_function.main(["add", "latte e pane"]) == 0
-    assert fw.created == [("taskList/42_2", "Latte"), ("taskList/42_2", "Pane")]
+    assert lambda_function.main(["add", "milk and bread"]) == 0
+    assert fw.created == [("taskList/42_2", "Milk"), ("taskList/42_2", "Bread")]
     assert "Added to 'the shopping list'" in capsys.readouterr().out
 
 
 def test_add_with_a_category(fw, capsys):
-    assert lambda_function.main(["add", "burro nella categoria formaggi"]) == 0
+    assert lambda_function.main(["add", "butter to the dairy category"]) == 0
+    assert "Category: Dairy & Eggs" in capsys.readouterr().out
+
+
+def test_add_in_another_language(fw, capsys):
+    assert lambda_function.main(["add", "burro nella categoria formaggi", "it-IT"]) == 0
     assert "Category: Latte & Formaggi" in capsys.readouterr().out
 
 
