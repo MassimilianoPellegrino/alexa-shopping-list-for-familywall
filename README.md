@@ -213,8 +213,10 @@ and the template's parameters: your skill ID and your FamilyWall email and passw
 The password is not shown while you type or paste it; press Enter once. Leave
 `AlexaUserIds` empty for now, and accept the defaults for the rest (answer `y` to
 the confirmation questions, including **Deploy this changeset?**). Any region works;
-`eu-west-1` (Ireland) is the one Alexa recommends for Europe. SAM also creates a
-small S3 bucket of its own, where it uploads the code. At the end it prints
+`eu-west-1` (Ireland) is the one Alexa recommends for Europe. Some new AWS accounts
+may only use the region they were created in: if the deploy fails with
+`explicit deny in a service control policy`, run it again with that region. SAM
+also creates a small S3 bucket of its own, where it uploads the code. At the end it prints
 `FunctionArn`.
 
 **3. Connect the skill.** In the Developer Console: **Build → Endpoint → AWS Lambda
