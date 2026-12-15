@@ -23,10 +23,13 @@ Response = dict[str, Any]
 
 
 def reply(text: str, end: bool = True, reprompt: str | None = None) -> Response:
-    response: Response = {"version": "1.0", "response": {
-        "outputSpeech": {"type": "PlainText", "text": text},
-        "shouldEndSession": end,
-    }}
+    response: Response = {
+        "version": "1.0",
+        "response": {
+            "outputSpeech": {"type": "PlainText", "text": text},
+            "shouldEndSession": end,
+        },
+    }
     if reprompt:
         response["response"]["reprompt"] = {"outputSpeech": {"type": "PlainText", "text": reprompt}}
     return response
@@ -36,8 +39,9 @@ def _caller(event: Event) -> tuple[str | None, str | None]:
     """Return (skill id, Alexa userId) of the request: from the session, or the context."""
     session = event.get("session", {})
     system = event.get("context", {}).get("System", {})
-    app_id = session.get("application", {}).get("applicationId") \
-        or system.get("application", {}).get("applicationId")
+    app_id = session.get("application", {}).get("applicationId") or system.get("application", {}).get(
+        "applicationId"
+    )
     user_id = session.get("user", {}).get("userId") or system.get("user", {}).get("userId")
     return app_id, user_id
 
@@ -53,8 +57,12 @@ def is_authorized(event: Event) -> bool:
     allowed = {u.strip() for u in env("ALEXA_USER_IDS").split(",") if u.strip()}
     app_id, user_id = _caller(event)
     if not skill_id or not allowed:
-        log.error("request rejected: ALEXA_SKILL_ID and ALEXA_USER_IDS must both be set "
-                  "(request skill %s, userId %s)", app_id, user_id)
+        log.error(
+            "request rejected: ALEXA_SKILL_ID and ALEXA_USER_IDS must both be set "
+            "(request skill %s, userId %s)",
+            app_id,
+            user_id,
+        )
         return False
     if app_id != skill_id:
         log.warning("request rejected: skill %s not allowed", app_id)
@@ -78,13 +86,11 @@ def _in_conversation(event: Event) -> bool:
 def _done(text: str, lang: Language, conversation: bool) -> Response:
     """The reply to a successful addition: in a conversation, also ask for more."""
     if conversation:
-        return reply("%s %s" % (text, lang.anything_else), end=False,
-                     reprompt=lang.anything_else_again)
+        return reply("%s %s" % (text, lang.anything_else), end=False, reprompt=lang.anything_else_again)
     return reply(text)
 
 
-def _handle_add(intent: dict[str, Any], locale: str | None, lang: Language,
-                conversation: bool) -> Response:
+def _handle_add(intent: dict[str, Any], locale: str | None, lang: Language, conversation: bool) -> Response:
     slot = (intent.get("slots") or {}).get("item") or {}
     items, category = parse_request(slot.get("value"), lang)
     if not items:
@@ -100,14 +106,20 @@ def _handle_add(intent: dict[str, Any], locale: str | None, lang: Language,
             return reply(lang.partly_added.format(items=join_items(exc.added, lang)))
         return reply(lang.not_added.format(items=join_items(items, lang)))
 
-    where = lang.to_shopping_list if result.list_name is None \
+    where = (
+        lang.to_shopping_list
+        if result.list_name is None
         else lang.to_named_list.format(name=say_name(result.list_name, lang))
+    )
     added = join_items(result.added, lang)
     if result.category is None:
         return _done(lang.added.format(items=added, where=where), lang, conversation)
     template = lang.added_in_new_category if result.category_created else lang.added_in_category
-    return _done(template.format(items=added, where=where,
-                                 category=say_name(result.category, lang)), lang, conversation)
+    return _done(
+        template.format(items=added, where=where, category=say_name(result.category, lang)),
+        lang,
+        conversation,
+    )
 
 
 def handle(event: Event) -> Response:
@@ -122,8 +134,13 @@ def handle(event: Event) -> Response:
 
     request_type = request.get("type")
     name = request.get("intent", {}).get("name") if request_type == "IntentRequest" else None
-    log.info("%s %s, %s, %s", request_type, name or "", locale,
-             "conversation" if _in_conversation(event) else "new session")
+    log.info(
+        "%s %s, %s, %s",
+        request_type,
+        name or "",
+        locale,
+        "conversation" if _in_conversation(event) else "new session",
+    )
     if request_type == "LaunchRequest":
         return _ask(lang.launch, lang)
     if request_type == "IntentRequest":
@@ -134,8 +151,12 @@ def handle(event: Event) -> Response:
             return _ask(lang.help, lang)
         if name == "AMAZON.YesIntent":  # "sì" to "Altro?"
             return _ask(lang.ask_again, lang)
-        if name in ("AMAZON.NoIntent", "AMAZON.CancelIntent", "AMAZON.StopIntent",
-                    "AMAZON.NavigateHomeIntent"):
+        if name in (
+            "AMAZON.NoIntent",
+            "AMAZON.CancelIntent",
+            "AMAZON.StopIntent",
+            "AMAZON.NavigateHomeIntent",
+        ):
             return reply(lang.goodbye)
         return _ask(lang.not_understood, lang)
     return {"version": "1.0", "response": {}}  # SessionEndedRequest etc.

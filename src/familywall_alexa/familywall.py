@@ -55,23 +55,24 @@ class AuthFailed(FamilyWallError):
 
 @dataclass
 class TargetList:
-    id: str               # metaId, e.g. "taskList/<family>_<n>"
-    name: str | None      # None for the family's built-in shopping list
+    id: str  # metaId, e.g. "taskList/<family>_<n>"
+    name: str | None  # None for the family's built-in shopping list
     shopping: bool = True  # categories and suggestions only exist for shopping lists
 
 
 @dataclass
 class AddResult:
     added: list[str]
-    list_name: str | None             # as TargetList.name
-    category: str | None = None       # the category the user asked for, as named in FamilyWall
-    category_created: bool = False    # no existing category matched, so it was created
+    list_name: str | None  # as TargetList.name
+    category: str | None = None  # the category the user asked for, as named in FamilyWall
+    category_created: bool = False  # no existing category matched, so it was created
 
 
 @dataclass
 class _Synced:
     """A FamilyWall collection (tasks, categories) kept in memory and updated
     with its sync token, so a warm Lambda only downloads what changed."""
+
     endpoint: str
     items: dict[str, dict[str, Any]] = field(default_factory=dict)  # metaId -> item
     token: str = ""
@@ -106,8 +107,8 @@ class _Synced:
 
 @dataclass
 class _State:
-    token: str | None = None                # CSRF token of the current session
-    target_list: TargetList | None = None   # the list to add to
+    token: str | None = None  # CSRF token of the current session
+    target_list: TargetList | None = None  # the list to add to
     # locale -> categories.build_index() of FamilyWall's suggested category numbers
     suggestions: dict[str, dict[str, str]] = field(default_factory=dict)
     tasks: _Synced = field(default_factory=lambda: _Synced("tasksync"))
@@ -290,20 +291,18 @@ def resolve_list() -> TargetList:
             raise FamilyWallError("list '%s' not found" % wanted)
     else:
         shopping = [lst for lst in lists if lst.get("taskListType") == SHOPPING_LIST]
-        chosen = next((lst for lst in shopping if lst.get("systemId")), None) \
-            or next(iter(shopping), None)
+        chosen = next((lst for lst in shopping if lst.get("systemId")), None) or next(iter(shopping), None)
         if not chosen:
             raise FamilyWallError("no shopping list found")
 
     # The built-in list's name is internal ("SYS-CAT-SHOPPINGLIST"): never spoken.
     name = None if chosen.get("systemId") else str(chosen.get("name", "")) or None
-    _state.target_list = TargetList(str(chosen["metaId"]), name,
-                                    chosen.get("taskListType") == SHOPPING_LIST)
+    _state.target_list = TargetList(str(chosen["metaId"]), name, chosen.get("taskListType") == SHOPPING_LIST)
     return _state.target_list
 
 
 def _family_id(list_id: str) -> str:
-    """"taskList/123_456" -> "123": metaIds carry the family id."""
+    """ "taskList/123_456" -> "123": metaIds carry the family id."""
     return list_id.rsplit("/", 1)[-1].split("_", 1)[0]
 
 
@@ -315,8 +314,7 @@ def _suggestion_table(locale: str) -> dict[str, str]:
     """
     if locale not in _state.suggestions:
         try:
-            result = _call("taskgettasksuggestionswcat",
-                           {"tasklistType": SHOPPING_LIST, "locale": locale})
+            result = _call("taskgettasksuggestionswcat", {"tasklistType": SHOPPING_LIST, "locale": locale})
         except AuthFailed:
             raise
         except FamilyWallError as exc:
@@ -374,20 +372,22 @@ def _history(locale: str) -> dict[str, str]:
 
 def create_category(name: str, list_id: str, locale: str) -> Category:
     """Create a shopping category, the way the web app's "Manage categories" does."""
-    result = _call("taskcategoryput", {
-        "name": name,
-        "emoji": NEW_CATEGORY_EMOJI,
-        "taskListType": SHOPPING_LIST,
-        "tasklistId": list_id,
-        "locale": locale[:2],
-    })
+    result = _call(
+        "taskcategoryput",
+        {
+            "name": name,
+            "emoji": NEW_CATEGORY_EMOJI,
+            "taskListType": SHOPPING_LIST,
+            "tasklistId": list_id,
+            "locale": locale[:2],
+        },
+    )
     if not isinstance(result, dict) or not result.get("metaId"):
         raise FamilyWallError("taskcategoryput returned no category")
     return Category(str(result["metaId"]), str(result.get("name") or name))
 
 
-def add_items(items: list[str], category: str | None = None,
-              locale: str = DEFAULT_LOCALE) -> AddResult:
+def add_items(items: list[str], category: str | None = None, locale: str = DEFAULT_LOCALE) -> AddResult:
     """Add the items one by one, and say where they went.
 
     With `category`, all items go to the existing category that best matches
@@ -407,8 +407,12 @@ def add_items(items: list[str], category: str | None = None,
         if chosen is None:
             chosen = create_category(category, target.id, locale)
             result.category_created = True
-        log.info("category '%s' -> %s (%s)", category, chosen.name,
-                 "created" if result.category_created else "existing")
+        log.info(
+            "category '%s' -> %s (%s)",
+            category,
+            chosen.name,
+            "created" if result.category_created else "existing",
+        )
         chosen_id, result.category = chosen.id, chosen.name
     elif target.shopping:
         history = _history(locale)
@@ -420,14 +424,17 @@ def add_items(items: list[str], category: str | None = None,
             category_id = "taskCategory/%s_%s" % (family, number) if number else ""
         try:
             # Same fields as the web app's quick-add (checked on a real account)
-            _call("taskcreate2", {
-                "taskListId": target.id,
-                "text": text,
-                "taskCategoryId": category_id,
-                "dueDate": "$empty",
-                "picture": "$empty",
-                "assignee": "$empty",
-            })
+            _call(
+                "taskcreate2",
+                {
+                    "taskListId": target.id,
+                    "text": text,
+                    "taskCategoryId": category_id,
+                    "dueDate": "$empty",
+                    "picture": "$empty",
+                    "assignee": "$empty",
+                },
+            )
         except FamilyWallError as exc:
             exc.added = result.added
             raise

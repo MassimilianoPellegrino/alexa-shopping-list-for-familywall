@@ -14,9 +14,10 @@ def _cookie_names():
 
 # -- login -----------------------------------------------------------------
 
+
 def test_login_sends_the_credentials_and_no_autologin_token(fw):
     client.login()
-    (_, form, _, _), = fw.calls_to("log2in")
+    ((_, form, _, _),) = fw.calls_to("log2in")
     assert form["a00identifier"] == fw.email
     assert form["a00password"] == fw.password
     assert "a00generateAutologinToken" not in form
@@ -51,9 +52,10 @@ def test_a_base_url_that_is_not_http_is_refused(fw, monkeypatch, url):
 
 # -- the load balancer cookie (regression for the NOAUTHENT bug) ------------
 
+
 def test_authenticated_calls_send_back_every_cookie(fw):
     client.get_lists()
-    (_, _, cookies, headers), = fw.calls_to("taskgettasklists")
+    ((_, _, cookies, headers),) = fw.calls_to("taskgettasklists")
     assert set(cookies) == {"JSESSIONID", "AWSALB"}
     assert headers["tokencsrf"] == client._state.token
 
@@ -67,6 +69,7 @@ def test_without_awsalb_the_request_reaches_a_node_without_the_session(fw):
 
 
 # -- session expiry and errors ---------------------------------------------
+
 
 def test_an_expired_session_is_renewed_once(fw):
     fw.expire_next = 1
@@ -93,17 +96,21 @@ def test_an_http_error_is_a_familywall_error(fw):
         client.get_lists()
 
 
-@pytest.mark.parametrize("body, error", [
-    ("not json", "invalid JSON"),
-    ('{"something": "else"}', "unexpected response"),
-    ('{"a00": {"r": {}}}', "missing result"),
-])
+@pytest.mark.parametrize(
+    "body, error",
+    [
+        ("not json", "invalid JSON"),
+        ('{"something": "else"}', "unexpected response"),
+        ('{"a00": {"r": {}}}', "missing result"),
+    ],
+)
 def test_malformed_answers_raise_familywall_error(body, error):
     with pytest.raises(client.FamilyWallError, match=error):
         client._unwrap(body, "taskgettasklists")
 
 
 # -- choosing the list -----------------------------------------------------
+
 
 def test_a_configured_list_id_skips_the_lookup(fw, monkeypatch):
     monkeypatch.setenv("FW_LIST_ID", "taskList/42_9")
@@ -152,6 +159,7 @@ def test_no_shopping_list_is_an_error(fw):
 
 # -- adding items ----------------------------------------------------------
 
+
 def test_items_are_added_one_by_one_to_the_list(fw):
     result = client.add_items(["Detersivo", "Spugne"])
     assert (result.added, result.list_name, result.category) == (["Detersivo", "Spugne"], None, None)
@@ -168,17 +176,18 @@ def test_a_failure_reports_the_items_already_added(fw):
 
 # -- the category FamilyWall suggests ----------------------------------------
 
+
 def test_each_item_goes_to_its_suggested_category(fw):
     client.add_items(["Mozzarelle", "pane", "Fior di latte", "Pesce", "Pesci", "Detersivo"])
     assert fw.task_categories == {
-        "Mozzarelle": "taskCategory/42_403",     # plural of a suggestion
-        "pane": "taskCategory/42_402",           # any case
+        "Mozzarelle": "taskCategory/42_403",  # plural of a suggestion
+        "pane": "taskCategory/42_402",  # any case
         "Fior di latte": "taskCategory/42_403",  # an alternate name
-        "Pesce": "taskCategory/42_401",          # not "Pesca", which shares its key
-        "Pesci": "",                             # could be either: no guess
-        "Detersivo": "",                         # no suggestion: uncategorized
+        "Pesce": "taskCategory/42_401",  # not "Pesca", which shares its key
+        "Pesci": "",  # could be either: no guess
+        "Detersivo": "",  # no suggestion: uncategorized
     }
-    (_, form, _, _), = fw.calls_to("taskgettasksuggestionswcat")
+    ((_, form, _, _),) = fw.calls_to("taskgettasksuggestionswcat")
     assert (form["tasklistType"], form["locale"]) == ("SHOPPING_LIST", "it_IT")
 
 
@@ -212,12 +221,13 @@ def test_a_list_that_is_not_for_shopping_gets_no_categories(fw, monkeypatch):
 
 # -- where the family put an item before ------------------------------------
 
+
 def test_an_item_goes_where_the_family_put_it_last_time(fw):
     client.add_items(["Fazzoletti strappo", "fazzoletti strappi", "Grissini"])
     assert fw.task_categories == {
         "Fazzoletti strappo": "taskCategory/42_410",  # not in the catalogue
         "fazzoletti strappi": "taskCategory/42_410",  # plural, any case
-        "Grissini": "taskCategory/42_404",            # the newest of two
+        "Grissini": "taskCategory/42_404",  # the newest of two
     }
 
 
@@ -230,9 +240,9 @@ def test_past_items_without_a_usable_category_are_no_hint(fw):
     client.add_items(["Sale", "Impasto pizza", "Cheddar", "Chiamare idraulico"])
     assert fw.task_categories == {
         "Sale": "taskCategory/42_404",  # the newest has no category: the one before counts
-        "Impasto pizza": "",            # its category was deleted
-        "Cheddar": "",                  # an English category, not shown in Italian
-        "Chiamare idraulico": "",       # a to-do list's category
+        "Impasto pizza": "",  # its category was deleted
+        "Cheddar": "",  # an English category, not shown in Italian
+        "Chiamare idraulico": "",  # a to-do list's category
     }
 
 
@@ -282,6 +292,7 @@ def test_without_past_items_the_catalogue_still_works(fw):
 
 # -- the category the user asks for ---------------------------------------
 
+
 def test_an_existing_category_is_used_for_every_item(fw):
     result = client.add_items(["Burro", "Mozzarella"], category="Formaggi")
     assert (result.category, result.category_created) == ("Latte & Formaggi", False)
@@ -307,10 +318,15 @@ def test_categories_of_other_languages_or_lists_are_not_candidates(fw, spoken):
 def test_a_new_category_is_created_only_when_nothing_matches(fw):
     result = client.add_items(["Sciarpa"], category="Regali")
     assert (result.category, result.category_created) == ("Regali", True)
-    form, = fw.created_categories
-    assert form == {"name": "Regali", "emoji": client.NEW_CATEGORY_EMOJI,
-                    "taskListType": "SHOPPING_LIST", "tasklistId": SYSTEM_LIST,
-                    "locale": "it", "partnerScope": "Family"}
+    (form,) = fw.created_categories
+    assert form == {
+        "name": "Regali",
+        "emoji": client.NEW_CATEGORY_EMOJI,
+        "taskListType": "SHOPPING_LIST",
+        "tasklistId": SYSTEM_LIST,
+        "locale": "it",
+        "partnerScope": "Family",
+    }
     assert fw.task_categories["Sciarpa"] == fw.categories[-1]["metaId"]
 
 

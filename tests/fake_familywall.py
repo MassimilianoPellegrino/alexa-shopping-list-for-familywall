@@ -29,8 +29,7 @@ FAMILY = "42"
 
 
 def _category(number, name, locale=None):
-    cat = {"metaId": "taskCategory/%s_%s" % (FAMILY, number), "name": name,
-           "taskListType": "SHOPPING_LIST"}
+    cat = {"metaId": "taskCategory/%s_%s" % (FAMILY, number), "name": name, "taskListType": "SHOPPING_LIST"}
     if locale:  # built-in categories have a language, the family's own have none
         cat.update(locale=locale, systemCategoryId=str(number))
     return cat
@@ -38,9 +37,14 @@ def _category(number, name, locale=None):
 
 def _task(n, text, category, created, list_id="taskList/42_2"):
     """A past item, already ticked off."""
-    return {"metaId": "task/%s_%s" % (FAMILY, n), "text": text, "taskListId": list_id,
-            "taskCategoryId": "taskCategory/%s_%s" % (FAMILY, category) if category else "",
-            "creationDate": created, "complete": "true"}
+    return {
+        "metaId": "task/%s_%s" % (FAMILY, n),
+        "text": text,
+        "taskListId": list_id,
+        "taskCategoryId": "taskCategory/%s_%s" % (FAMILY, category) if category else "",
+        "creationDate": created,
+        "complete": "true",
+    }
 
 
 def _ok(result):
@@ -48,10 +52,16 @@ def _ok(result):
 
 
 def _unauthenticated(endpoint):
-    return {"a00": {"un": {"un": {
-        "FiZClassId": "501",
-        "message": "Api %s is not allowed by ruleset NOAUTHENT" % endpoint,
-    }}}}
+    return {
+        "a00": {
+            "un": {
+                "un": {
+                    "FiZClassId": "501",
+                    "message": "Api %s is not allowed by ruleset NOAUTHENT" % endpoint,
+                }
+            }
+        }
+    }
 
 
 def _rejected(message):
@@ -65,8 +75,12 @@ class FakeFamilyWall:
     def __init__(self):
         self.lists = [
             {"metaId": "taskList/42_1", "name": "Spesa settimanale", "taskListType": "SHOPPING_LIST"},
-            {"metaId": "taskList/42_2", "name": "SYS-CAT-SHOPPINGLIST",
-             "taskListType": "SHOPPING_LIST", "systemId": "-10"},
+            {
+                "metaId": "taskList/42_2",
+                "name": "SYS-CAT-SHOPPINGLIST",
+                "taskListType": "SHOPPING_LIST",
+                "systemId": "-10",
+            },
             {"metaId": "taskList/42_3", "name": "Lavori", "taskListType": "OTHER"},
         ]
         self.suggestions = {
@@ -96,29 +110,29 @@ class FakeFamilyWall:
         self.tasks = [  # the family's past items
             _task(1, "Fazzoletti strappo", 410, "2024-09-26T16:11:19.000Z"),
             _task(2, "Grissini", 402, "2024-10-03T10:00:00.000Z"),
-            _task(3, "Grissini", 404, "2025-07-20T10:00:00.000Z"),      # moved since: newest wins
-            _task(4, "Mela", 404, "2025-01-01T10:00:00.000Z"),          # not the catalogue's aisle
+            _task(3, "Grissini", 404, "2025-07-20T10:00:00.000Z"),  # moved since: newest wins
+            _task(4, "Mela", 404, "2025-01-01T10:00:00.000Z"),  # not the catalogue's aisle
             _task(5, "Sale", 404, "2024-05-01T10:00:00.000Z"),
-            _task(6, "Sale", None, "2026-11-09T10:00:00.000Z"),         # uncategorized: no hint
+            _task(6, "Sale", None, "2026-11-09T10:00:00.000Z"),  # uncategorized: no hint
             _task(7, "Impasto pizza", 7777, "2025-03-01T10:00:00.000Z"),  # category deleted
-            _task(8, "Cheddar", 304, "2026-12-01T10:00:00.000Z"),       # added in English
+            _task(8, "Cheddar", 304, "2026-12-01T10:00:00.000Z"),  # added in English
             _task(9, "Chiamare idraulico", 9002, "2025-02-02T10:00:00.000Z", "taskList/42_3"),
         ]
-        self.version = 0              # bumped on every change: the sync token
-        self.deleted = []             # (version, metaId) of deleted tasks and categories
+        self.version = 0  # bumped on every change: the sync token
+        self.deleted = []  # (version, metaId) of deleted tasks and categories
         self.refuse_sync_tokens = False
         for item in self.tasks + self.categories:
             self._touch(item)
-        self.task_categories = {}     # task text -> taskCategoryId it was created with
+        self.task_categories = {}  # task text -> taskCategoryId it was created with
         self.created_categories = []  # form of every taskcategoryput
-        self.sessions = {}            # JSESSIONID -> {"token": ..., "node": ...}
-        self.created = []             # (taskListId, text) of every created task
-        self.calls = []               # (endpoint, form, cookies, headers)
+        self.sessions = {}  # JSESSIONID -> {"token": ..., "node": ...}
+        self.created = []  # (taskListId, text) of every created task
+        self.calls = []  # (endpoint, form, cookies, headers)
         self.logins = 0
-        self.expire_next = 0          # answer the next N authed calls with 501
-        self.html_next = 0            # answer the next N authed calls with HTML
-        self.http_errors = {}         # endpoint -> HTTP status to return
-        self.reject_texts = set()     # taskcreate2 texts to refuse
+        self.expire_next = 0  # answer the next N authed calls with 501
+        self.html_next = 0  # answer the next N authed calls with HTML
+        self.http_errors = {}  # endpoint -> HTTP status to return
+        self.reject_texts = set()  # taskcreate2 texts to refuse
         self._ids = itertools.count(1)
         self._server = None
 
@@ -135,8 +149,9 @@ class FakeFamilyWall:
                 pass
 
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=self._server.serve_forever, kwargs={"poll_interval": 0.02},
-                         daemon=True).start()
+        threading.Thread(
+            target=self._server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
+        ).start()
         return self
 
     def stop(self):
@@ -169,21 +184,29 @@ class FakeFamilyWall:
             self._json(req, _rejected("invalid sync token"))
             return
         since = int(token) if token else 0
-        self._json(req, _ok({
-            "updatedCreated": [i for i in items if i["_version"] > since],
-            "deletedIds": [m for v, m in self.deleted if v > since] if token else [],
-            "syncToken": str(self.version),
-            "isSync": "true" if token else "false",
-        }))
+        self._json(
+            req,
+            _ok(
+                {
+                    "updatedCreated": [i for i in items if i["_version"] > since],
+                    "deletedIds": [m for v, m in self.deleted if v > since] if token else [],
+                    "syncToken": str(self.version),
+                    "isSync": "true" if token else "false",
+                }
+            ),
+        )
 
     # -- request handling --------------------------------------------------
 
     def _handle(self, req):
         endpoint = req.path.rsplit("/", 1)[-1]
         length = int(req.headers.get("Content-Length") or 0)
-        form = {k: v[0] for k, v in
-                urllib.parse.parse_qs(req.rfile.read(length).decode("utf-8"),
-                                      keep_blank_values=True).items()}
+        form = {
+            k: v[0]
+            for k, v in urllib.parse.parse_qs(
+                req.rfile.read(length).decode("utf-8"), keep_blank_values=True
+            ).items()
+        }
         cookies = {}
         for part in (req.headers.get("Cookie") or "").split(";"):
             if "=" in part:
@@ -193,8 +216,12 @@ class FakeFamilyWall:
         self.calls.append((endpoint, form, cookies, {k.lower(): v for k, v in req.headers.items()}))
 
         if endpoint in self.http_errors:
-            self._send(req, self.http_errors[endpoint], "error code: %d" % self.http_errors[endpoint],
-                       content_type="text/plain")
+            self._send(
+                req,
+                self.http_errors[endpoint],
+                "error code: %d" % self.http_errors[endpoint],
+                content_type="text/plain",
+            )
             return
         if endpoint == "log2in":
             self._login(req, form)
@@ -210,17 +237,27 @@ class FakeFamilyWall:
             self.sessions.pop(cookies.get("JSESSIONID"), None)
             self._json(req, _unauthenticated(endpoint))
             return
-        if (session is None
-                or req.headers.get("tokencsrf") != session["token"]
-                or cookies.get("AWSALB") != session["node"]):
+        if (
+            session is None
+            or req.headers.get("tokencsrf") != session["token"]
+            or cookies.get("AWSALB") != session["node"]
+        ):
             self._json(req, _unauthenticated(endpoint))
             return
 
         if endpoint == "taskgettasklists":
             self._json(req, _ok(self.lists))
         elif endpoint == "taskgettasksuggestionswcat":
-            self._json(req, _ok({"locale": form.get("locale"), "listType": form.get("tasklistType"),
-                                 "suggestions": self.suggestions.get(form.get("locale"), [])}))
+            self._json(
+                req,
+                _ok(
+                    {
+                        "locale": form.get("locale"),
+                        "listType": form.get("tasklistType"),
+                        "suggestions": self.suggestions.get(form.get("locale"), []),
+                    }
+                ),
+            )
         elif endpoint == "taskcategorysync":
             self._sync(req, self.categories, form)
         elif endpoint == "tasksync":
@@ -239,11 +276,16 @@ class FakeFamilyWall:
                 return
             self.created.append((form.get("taskListId"), form.get("text")))
             self.task_categories[form.get("text")] = form.get("taskCategoryId")
-            task = self._touch({"metaId": "task/%s_%d" % (FAMILY, next(self._ids) + 100000),
-                                "text": form.get("text"), "taskListId": form.get("taskListId"),
-                                "taskCategoryId": form.get("taskCategoryId"),
-                                "creationDate": "2026-12-31T00:00:%02d.000Z" % (self.version % 60),
-                                "complete": "false"})
+            task = self._touch(
+                {
+                    "metaId": "task/%s_%d" % (FAMILY, next(self._ids) + 100000),
+                    "text": form.get("text"),
+                    "taskListId": form.get("taskListId"),
+                    "taskCategoryId": form.get("taskCategoryId"),
+                    "creationDate": "2026-12-31T00:00:%02d.000Z" % (self.version % 60),
+                    "complete": "false",
+                }
+            )
             self.tasks.append(task)
             self._json(req, _ok(task))
         else:
@@ -257,10 +299,14 @@ class FakeFamilyWall:
         jsid = "jsid-%d" % next(self._ids)
         token = "csrf-%d" % next(self._ids)
         self.sessions[jsid] = {"token": token, "node": NODE}
-        self._json(req, _ok({"tokenCsrf": token}), cookies=[
-            "JSESSIONID=%s; Path=/; HttpOnly" % jsid,
-            "AWSALB=%s; Path=/" % NODE,
-        ])
+        self._json(
+            req,
+            _ok({"tokenCsrf": token}),
+            cookies=[
+                "JSESSIONID=%s; Path=/; HttpOnly" % jsid,
+                "AWSALB=%s; Path=/" % NODE,
+            ],
+        )
 
     def _json(self, req, payload, cookies=()):
         self._send(req, 200, json.dumps(payload), cookies=cookies)

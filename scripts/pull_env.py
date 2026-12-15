@@ -32,7 +32,8 @@ def find_aws():
     candidates = []
     if os.environ.get("LOCALAPPDATA"):  # per-user install
         candidates.append(
-            pathlib.Path(os.environ["LOCALAPPDATA"], "Programs", "Amazon", "AWSCLIV2", "aws.exe"))
+            pathlib.Path(os.environ["LOCALAPPDATA"], "Programs", "Amazon", "AWSCLIV2", "aws.exe")
+        )
     if os.environ.get("ProgramFiles"):  # machine-wide install
         candidates.append(pathlib.Path(os.environ["ProgramFiles"], "Amazon", "AWSCLIV2", "aws.exe"))
     for candidate in candidates:
@@ -52,10 +53,15 @@ if not aws:
 
 root = pathlib.Path(__file__).resolve().parent.parent
 cmd = [
-    aws, "lambda", "get-function-configuration",
-    "--function-name", args.function,
-    "--query", "Environment.Variables",
-    "--output", "json",
+    aws,
+    "lambda",
+    "get-function-configuration",
+    "--function-name",
+    args.function,
+    "--query",
+    "Environment.Variables",
+    "--output",
+    "json",
 ]
 if args.region:
     cmd += ["--region", args.region]

@@ -5,8 +5,14 @@ from tests.fake_familywall import FakeFamilyWall
 from tests.helpers import SKILL_ID, USER_ID
 
 ENV_VARS = (
-    "FW_EMAIL", "FW_PASSWORD", "FW_LIST_ID", "FW_LIST_NAME", "FW_SPLIT_AND",
-    "FW_BASE_URL", "ALEXA_SKILL_ID", "ALEXA_USER_IDS",
+    "FW_EMAIL",
+    "FW_PASSWORD",
+    "FW_LIST_ID",
+    "FW_LIST_NAME",
+    "FW_SPLIT_AND",
+    "FW_BASE_URL",
+    "ALEXA_SKILL_ID",
+    "ALEXA_USER_IDS",
 )
 
 

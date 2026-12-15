@@ -40,8 +40,9 @@ def test_an_unknown_command_fails(capsys):
 
 def test_dotenv_does_not_override_the_environment(tmp_path, monkeypatch):
     env_file = tmp_path / ".env"
-    env_file.write_text("# comment\nFW_LIST_NAME=from-file\nFW_LIST_ID = abc \nnot a pair\n",
-                        encoding="utf-8")
+    env_file.write_text(
+        "# comment\nFW_LIST_NAME=from-file\nFW_LIST_ID = abc \nnot a pair\n", encoding="utf-8"
+    )
     monkeypatch.setenv("FW_LIST_NAME", "from-env")
     monkeypatch.delenv("FW_LIST_ID", raising=False)
     lambda_function._load_dotenv(str(env_file))

@@ -24,9 +24,15 @@ def test_help_explains_and_keeps_listening():
     assert ends_session(response) is False
 
 
-@pytest.mark.parametrize("name", [
-    "AMAZON.StopIntent", "AMAZON.CancelIntent", "AMAZON.NavigateHomeIntent", "AMAZON.NoIntent",
-])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "AMAZON.StopIntent",
+        "AMAZON.CancelIntent",
+        "AMAZON.NavigateHomeIntent",
+        "AMAZON.NoIntent",
+    ],
+)
 def test_stop_says_goodbye(name):
     response = lambda_handler(intent(name))
     assert speech(response) == "Ok, a presto."
@@ -67,14 +73,14 @@ def test_a_named_list_is_said_by_name(fw, monkeypatch):
 
 def test_an_existing_category_is_confirmed(fw):
     response = lambda_handler(intent("AddItemIntent", item="burro e panna nella categoria formaggi"))
-    assert speech(response) == ("Ho aggiunto Burro e Panna alla lista della spesa, "
-                                "nella categoria Latte e Formaggi.")
+    assert speech(response) == (
+        "Ho aggiunto Burro e Panna alla lista della spesa, nella categoria Latte e Formaggi."
+    )
 
 
 def test_a_new_category_is_confirmed_as_new(fw):
     response = lambda_handler(intent("AddItemIntent", item="candele nella categoria regali"))
-    assert speech(response) == ("Ho aggiunto Candele alla lista della spesa, "
-                                "nella nuova categoria Regali.")
+    assert speech(response) == ("Ho aggiunto Candele alla lista della spesa, nella nuova categoria Regali.")
     assert [c["name"] for c in fw.created_categories] == ["Regali"]
 
 
@@ -106,6 +112,7 @@ def test_a_partial_failure_says_what_was_added(fw):
 
 # -- a conversation opened with "avvia family wall" ---------------------------
 
+
 def _reprompt(response):
     return response["response"]["reprompt"]["outputSpeech"]["text"]
 
@@ -118,10 +125,10 @@ def test_in_a_conversation_the_skill_asks_for_more(fw):
 
 
 def test_in_a_conversation_a_category_is_confirmed_before_asking(fw):
-    response = lambda_handler(intent("AddItemIntent", item="burro nella categoria formaggi",
-                                     new=False))
-    assert speech(response) == ("Ho aggiunto Burro alla lista della spesa, "
-                                "nella categoria Latte e Formaggi. Altro?")
+    response = lambda_handler(intent("AddItemIntent", item="burro nella categoria formaggi", new=False))
+    assert speech(response) == (
+        "Ho aggiunto Burro alla lista della spesa, nella categoria Latte e Formaggi. Altro?"
+    )
     assert ends_session(response) is False
 
 
@@ -154,6 +161,7 @@ def test_english_conversation(fw):
 
 # -- English ---------------------------------------------------------------
 
+
 def test_english_launch_and_help():
     assert speech(lambda_handler(launch(locale="en-US"))).startswith("Tell me what to add")
     response = lambda_handler(intent("AMAZON.HelpIntent", locale="en-GB"))
@@ -162,34 +170,32 @@ def test_english_launch_and_help():
 
 
 def test_english_adding_items_uses_english_suggestions(fw):
-    response = lambda_handler(intent("AddItemIntent", item="milk and soap to my shopping list",
-                                     locale="en-US"))
+    response = lambda_handler(
+        intent("AddItemIntent", item="milk and soap to my shopping list", locale="en-US")
+    )
     assert speech(response) == "I added Milk and Soap to the shopping list."
     assert fw.task_categories == {"Milk": "taskCategory/42_304", "Soap": ""}
-    (_, form, _, _), = fw.calls_to("taskgettasksuggestionswcat")
+    ((_, form, _, _),) = fw.calls_to("taskgettasksuggestionswcat")
     assert form["locale"] == "en_US"
 
 
 def test_english_existing_category(fw):
-    response = lambda_handler(intent("AddItemIntent", item="yogurt to the dairy category",
-                                     locale="en-GB"))
-    assert speech(response) == ("I added Yogurt to the shopping list, "
-                                "in the Dairy and Eggs category.")
+    response = lambda_handler(intent("AddItemIntent", item="yogurt to the dairy category", locale="en-GB"))
+    assert speech(response) == ("I added Yogurt to the shopping list, in the Dairy and Eggs category.")
 
 
 def test_english_categories_are_english_ones(fw):
-    """"Frutta & Verdura" is Italian: an English "vegetables" must not land there."""
-    response = lambda_handler(intent("AddItemIntent", item="carrots to the vegetables category",
-                                     locale="en-US"))
+    """ "Frutta & Verdura" is Italian: an English "vegetables" must not land there."""
+    response = lambda_handler(
+        intent("AddItemIntent", item="carrots to the vegetables category", locale="en-US")
+    )
     assert speech(response).endswith("in the Fruits and Vegetables category.")
 
 
 def test_english_new_category(fw):
-    response = lambda_handler(intent("AddItemIntent", item="candles to the gifts category",
-                                     locale="en-US"))
-    assert speech(response) == ("I added Candles to the shopping list, "
-                                "in the new Gifts category.")
-    form, = fw.created_categories
+    response = lambda_handler(intent("AddItemIntent", item="candles to the gifts category", locale="en-US"))
+    assert speech(response) == ("I added Candles to the shopping list, in the new Gifts category.")
+    (form,) = fw.created_categories
     assert form["locale"] == "en"
 
 

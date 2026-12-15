@@ -8,13 +8,16 @@ def test_splits_on_commas_and_the_word_e():
     assert parse_items("latte, pane e uova") == ["Latte", "Pane", "Uova"]
 
 
-@pytest.mark.parametrize("spoken", [
-    "latte alla lista della spesa",
-    "latte nella mia lista",
-    "latte sulla spesa",
-    "latte in lista",
-    "latte alla lista",
-])
+@pytest.mark.parametrize(
+    "spoken",
+    [
+        "latte alla lista della spesa",
+        "latte nella mia lista",
+        "latte sulla spesa",
+        "latte in lista",
+        "latte alla lista",
+    ],
+)
 def test_strips_a_trailing_list_phrase(spoken):
     assert parse_items(spoken) == ["Latte"]
 
@@ -41,32 +44,41 @@ def test_nothing_to_add(spoken):
     assert parse_items(spoken) == []
 
 
-@pytest.mark.parametrize("items, spoken", [
-    ([], ""),
-    (["Latte"], "Latte"),
-    (["Latte", "Pane"], "Latte e Pane"),
-    (["Latte", "Pane", "Uova"], "Latte, Pane e Uova"),
-])
+@pytest.mark.parametrize(
+    "items, spoken",
+    [
+        ([], ""),
+        (["Latte"], "Latte"),
+        (["Latte", "Pane"], "Latte e Pane"),
+        (["Latte", "Pane", "Uova"], "Latte, Pane e Uova"),
+    ],
+)
 def test_join_reads_like_italian(items, spoken):
     assert join_items(items) == spoken
 
 
 # -- the category ----------------------------------------------------------
 
-@pytest.mark.parametrize("spoken", [
-    "latte e burro nella categoria latticini",
-    "latte e burro in categoria latticini",
-    "latte e burro sotto la categoria latticini",
-    "latte e burro alla lista della spesa nella categoria latticini",
-    "latte e burro nella categoria latticini alla lista della spesa",
-])
+
+@pytest.mark.parametrize(
+    "spoken",
+    [
+        "latte e burro nella categoria latticini",
+        "latte e burro in categoria latticini",
+        "latte e burro sotto la categoria latticini",
+        "latte e burro alla lista della spesa nella categoria latticini",
+        "latte e burro nella categoria latticini alla lista della spesa",
+    ],
+)
 def test_a_category_is_separated_from_the_items(spoken):
     assert parse_request(spoken) == (["Latte", "Burro"], "Latticini")
 
 
 def test_a_category_name_keeps_its_e():
     assert parse_request("mozzarella nella categoria latte e formaggi") == (
-        ["Mozzarella"], "Latte e formaggi")
+        ["Mozzarella"],
+        "Latte e formaggi",
+    )
 
 
 def test_without_a_category_the_items_are_parsed_as_usual():
@@ -87,31 +99,40 @@ def test_ampersands_are_read_as_e():
 
 # -- English ---------------------------------------------------------------
 
+
 def test_english_splits_on_commas_and_the_word_and():
     assert parse_items("milk, bread and eggs to my shopping list", ENGLISH) == ["Milk", "Bread", "Eggs"]
 
 
-@pytest.mark.parametrize("spoken", [
-    "milk to the list", "milk on my list", "milk to my grocery list", "milk to the shopping list",
-])
+@pytest.mark.parametrize(
+    "spoken",
+    [
+        "milk to the list",
+        "milk on my list",
+        "milk to my grocery list",
+        "milk to the shopping list",
+    ],
+)
 def test_english_strips_a_trailing_list_phrase(spoken):
     assert parse_items(spoken, ENGLISH) == ["Milk"]
 
 
-@pytest.mark.parametrize("spoken", [
-    "milk and butter to the dairy category",
-    "milk and butter in the dairy category",
-    "milk and butter in category dairy",
-    "milk and butter under the category dairy",
-    "milk and butter to the dairy category on my shopping list",
-])
+@pytest.mark.parametrize(
+    "spoken",
+    [
+        "milk and butter to the dairy category",
+        "milk and butter in the dairy category",
+        "milk and butter in category dairy",
+        "milk and butter under the category dairy",
+        "milk and butter to the dairy category on my shopping list",
+    ],
+)
 def test_english_category_forms(spoken):
     assert parse_request(spoken, ENGLISH) == (["Milk", "Butter"], "Dairy")
 
 
 def test_english_the_last_preposition_starts_the_category():
-    assert parse_request("cheese on toast to the snacks category", ENGLISH) == (
-        ["Cheese on toast"], "Snacks")
+    assert parse_request("cheese on toast to the snacks category", ENGLISH) == (["Cheese on toast"], "Snacks")
 
 
 def test_english_without_a_category():

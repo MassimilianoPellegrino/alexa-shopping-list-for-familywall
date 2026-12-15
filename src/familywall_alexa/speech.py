@@ -36,8 +36,7 @@ def parse_items(raw: str | None, lang: Language = ITALIAN) -> list[str]:
     """
     text = _strip_list(raw or "", lang)
     if env("FW_SPLIT_AND", "true").lower() == "true":
-        parts = re.split(r"\s*,\s*|\s+%s\s+" % re.escape(lang.conjunction), text,
-                         flags=re.IGNORECASE)
+        parts = re.split(r"\s*,\s*|\s+%s\s+" % re.escape(lang.conjunction), text, flags=re.IGNORECASE)
     else:
         parts = re.split(r"\s*,\s*", text)
     items: list[str] = []

@@ -14,8 +14,8 @@ DEFAULT_LOCALE = "it-IT"
 
 @dataclass(frozen=True)
 class Language:
-    code: str                 # "it", "en": also FamilyWall's category language
-    conjunction: str          # splits items ("latte e pane") and joins them back
+    code: str  # "it", "en": also FamilyWall's category language
+    conjunction: str  # splits items ("latte e pane") and joins them back
     trailing: re.Pattern[str]  # a trailing "to the shopping list", to drop
     category: re.Pattern[str]  # groups: items, name (and before, for "the X category")
     # Replies. {items}, {where}, {name}, {category} are filled in.
@@ -30,7 +30,7 @@ class Language:
     partly_added: str
     not_added: str
     added: str
-    anything_else: str        # follows a reply in a conversation: the microphone stays open
+    anything_else: str  # follows a reply in a conversation: the microphone stays open
     anything_else_again: str  # if nothing is said after anything_else
     added_in_category: str
     added_in_new_category: str
@@ -55,8 +55,10 @@ ITALIAN = Language(
     ),
     launch="Dimmi cosa aggiungere alla lista, per esempio: aggiungi latte.",
     ask_again="Cosa vuoi aggiungere?",
-    help="Puoi dire: aggiungi latte e pane. Oppure: aggiungi mele nella categoria frutta. "
-         "Aggiungo gli articoli alla tua lista di Family Wall.",
+    help=(
+        "Puoi dire: aggiungi latte e pane. Oppure: aggiungi mele nella categoria frutta. "
+        "Aggiungo gli articoli alla tua lista di Family Wall."
+    ),
     goodbye="Ok, a presto.",
     not_understood="Non ho capito. Prova a dire: aggiungi latte.",
     nothing_to_add="Non ho capito cosa aggiungere. Prova a dire: aggiungi latte.",
@@ -92,8 +94,10 @@ ENGLISH = Language(
     ),
     launch="Tell me what to add to the list, for example: add milk.",
     ask_again="What would you like to add?",
-    help="You can say: add milk and bread. Or: add apples to the fruit category. "
-         "I add the items to your Family Wall list.",
+    help=(
+        "You can say: add milk and bread. Or: add apples to the fruit category. "
+        "I add the items to your Family Wall list."
+    ),
     goodbye="Okay, see you soon.",
     not_understood="Sorry, I didn't get that. Try saying: add milk.",
     nothing_to_add="I didn't catch what to add. Try saying: add milk.",

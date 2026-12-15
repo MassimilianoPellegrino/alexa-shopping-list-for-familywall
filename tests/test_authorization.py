@@ -1,4 +1,4 @@
-﻿"""Only the configured skill and Alexa users may use the skill (fail closed)."""
+"""Only the configured skill and Alexa users may use the skill (fail closed)."""
 
 import logging
 
@@ -11,13 +11,16 @@ DENIED = "Questa skill non e' autorizzata."
 WELCOME = "Dimmi cosa aggiungere alla lista, per esempio: aggiungi latte."
 
 
-@pytest.mark.parametrize("skill_id, user_ids", [
-    (None, None),
-    (SKILL_ID, None),
-    (None, USER_ID),
-    ("", ""),
-    (SKILL_ID, " , "),
-])
+@pytest.mark.parametrize(
+    "skill_id, user_ids",
+    [
+        (None, None),
+        (SKILL_ID, None),
+        (None, USER_ID),
+        ("", ""),
+        (SKILL_ID, " , "),
+    ],
+)
 def test_rejects_everything_when_not_configured(monkeypatch, skill_id, user_ids):
     if skill_id is not None:
         monkeypatch.setenv("ALEXA_SKILL_ID", skill_id)
@@ -50,10 +53,12 @@ def test_accepts_any_user_of_a_comma_separated_list(monkeypatch):
 
 def test_reads_ids_from_context_when_there_is_no_session(alexa_allowed):
     event = {
-        "context": {"System": {
-            "application": {"applicationId": SKILL_ID},
-            "user": {"userId": USER_ID},
-        }},
+        "context": {
+            "System": {
+                "application": {"applicationId": SKILL_ID},
+                "user": {"userId": USER_ID},
+            }
+        },
         "request": {"type": "LaunchRequest"},
     }
     assert speech(lambda_handler(event)) == WELCOME

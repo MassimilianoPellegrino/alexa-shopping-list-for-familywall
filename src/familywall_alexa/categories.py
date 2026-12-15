@@ -17,19 +17,34 @@ from dataclasses import dataclass
 
 # Words that carry no meaning in category or item names ("Carne & Pesce",
 # "Cose per pizza", "Fruits and Vegetables").
-_FILLERS = frozenset({
-    "e", "ed", "di", "da", "del", "della", "dei", "delle", "per", "con",
-    "and", "of", "the", "for", "with",
-})
-_MIN_LEN = 3        # shorter words only count in an exact match ("te" is not "Fai da te")
-_FUZZY_LEN = 5      # shorter stems are never fuzzy-matched ("cane" is not "carne", "pastries" not "pasta")
-_FUZZY = 0.85       # similarity needed to accept a misheard word ("formagi")
+_FILLERS = frozenset(
+    {
+        "e",
+        "ed",
+        "di",
+        "da",
+        "del",
+        "della",
+        "dei",
+        "delle",
+        "per",
+        "con",
+        "and",
+        "of",
+        "the",
+        "for",
+        "with",
+    }
+)
+_MIN_LEN = 3  # shorter words only count in an exact match ("te" is not "Fai da te")
+_FUZZY_LEN = 5  # shorter stems are never fuzzy-matched ("cane" is not "carne", "pastries" not "pasta")
+_FUZZY = 0.85  # similarity needed to accept a misheard word ("formagi")
 
 
 @dataclass(frozen=True)
 class Category:
-    id: str      # FamilyWall metaId, e.g. "taskCategory/123_403"
-    name: str    # as shown in the app, e.g. "Latte & Formaggi"
+    id: str  # FamilyWall metaId, e.g. "taskCategory/123_403"
+    name: str  # as shown in the app, e.g. "Latte & Formaggi"
     synonyms: tuple[str, ...] = ()  # other names, for built-in categories ("latticini")
 
 
@@ -85,8 +100,9 @@ def best_match(spoken: str, categories: list[Category]) -> Category | None:
     preferring the shortest; a name whose words sound almost the same
     ("formagi" -> "Latte & Formaggi").
     """
-    return _match(spoken, [(c.name, c) for c in categories]) \
-        or _match(spoken, [(s, c) for c in categories for s in c.synonyms])
+    return _match(spoken, [(c.name, c) for c in categories]) or _match(
+        spoken, [(s, c) for c in categories for s in c.synonyms]
+    )
 
 
 def _match(spoken: str, labels: list[tuple[str, Category]]) -> Category | None:
@@ -106,8 +122,7 @@ def _match(spoken: str, labels: list[tuple[str, Category]]) -> Category | None:
     if not meaningful:
         return None
 
-    containing = [(len(stems(label)), cat) for label, cat in labels
-                  if set(meaningful) <= set(stems(label))]
+    containing = [(len(stems(label)), cat) for label, cat in labels if set(meaningful) <= set(stems(label))]
     if containing:
         return min(containing, key=lambda pair: pair[0])[1]
 
@@ -120,10 +135,7 @@ def _match(spoken: str, labels: list[tuple[str, Category]]) -> Category | None:
         if not words:
             continue
         # Every word said must sound like some word of the label.
-        score = min(
-            max(difflib.SequenceMatcher(None, s, w).ratio() for w in words)
-            for s in meaningful
-        )
+        score = min(max(difflib.SequenceMatcher(None, s, w).ratio() for w in words) for s in meaningful)
         if score >= _FUZZY and score > best_score:
             best, best_score = cat, score
     return best
