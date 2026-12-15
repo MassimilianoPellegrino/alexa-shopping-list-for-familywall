@@ -1,6 +1,7 @@
 name: Test and deploy
 
-# Lint, type check and tests run on every push and pull request.
+# Lint, type check and tests run on every push and pull request, except those
+# that change only documentation (Markdown files and the license).
 # A push to main deploys only if the tests pass and a file that goes into the
 # Lambda changed. A manual run from the Actions tab on main always deploys.
 #
@@ -11,7 +12,9 @@ name: Test and deploy
 # in a fresh fork, the workflow only runs the checks.
 on:
   push:
+    paths-ignore: ["**.md", "LICENSE"]
   pull_request:
+    paths-ignore: ["**.md", "LICENSE"]
   workflow_dispatch:
 
 # Only the deploy job sees the AWS secrets.

@@ -165,9 +165,10 @@ with the pycodestyle, pyflakes, import-order, bugbear, pyupgrade and bandit rule
 ## CI/CD
 
 GitHub Actions runs lint, type check, template validation and tests on every push
-and pull request. A push to `main` then deploys, only if they pass and only if
+and pull request, except those that change only documentation (Markdown files and
+the license). A push to `main` then deploys, only if they pass and only if
 something in `src/` (or the workflow itself) changed: a commit that touches only
-docs or tests leaves the Lambda alone. The deploy zips `src/` and uploads it with
+tests leaves the Lambda alone. The deploy zips `src/` and uploads it with
 `aws lambda update-function-code`; a manual run from the Actions tab always deploys.
 
 The deploy targets the function named by the repository variables, so a fork only
