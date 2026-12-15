@@ -6,6 +6,7 @@ import pathlib
 import pytest
 
 from app.languages import ENGLISH, ITALIAN, LANGUAGES, familywall_locale, for_locale
+from scripts import stop_phrases
 
 MODELS = pathlib.Path(__file__).parent.parent / "skill-package" / "interactionModels" / "custom"
 
@@ -69,8 +70,6 @@ def test_everyday_ways_to_stop_are_samples(path, said):
 
 
 def test_the_models_match_the_stop_phrase_generator():
-    from scripts import stop_phrases
-
     for path in sorted(MODELS.glob("*.json")):
         (stop,) = (i for i in _model(path)["intents"] if i["name"] == "AMAZON.StopIntent")
         assert stop["samples"] == stop_phrases.samples(path.stem[:2]), path.name
