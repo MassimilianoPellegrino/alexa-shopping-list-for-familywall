@@ -196,8 +196,9 @@ views show who really wrote each line.
 GitHub Actions runs lint, formatting check, type check, template validation and tests on every push
 and pull request, except those that change only documentation (Markdown files and
 the license). A push to `main` then deploys, only if they pass and only if
-something in `src/` (or the workflow itself) changed: a commit that touches only
-tests leaves the Lambda alone. The deploy zips `src/` and uploads it with
+something in `src/` (or the workflow itself) changed since the last successful run
+on `main`: a commit that touches only tests leaves the Lambda alone, and after a
+failed deploy the next push deploys again what never reached the Lambda. The deploy zips `src/` and uploads it with
 `aws lambda update-function-code`; a manual run from the Actions tab always deploys.
 
 The coverage badge needs no external service. On every push to `main` CI measures

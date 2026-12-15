@@ -3,7 +3,8 @@ name: Test and deploy
 # Lint, type check and tests run on every push and pull request, except those
 # that change only documentation (Markdown files and the license).
 # A push to main deploys only if the tests pass and a file that goes into the
-# Lambda changed. A manual run from the Actions tab on main always deploys.
+# Lambda changed since the last successful run on main. A manual run from the
+# Actions tab on main always deploys.
 # A push to main also redraws the README's coverage badge on the `badges` branch.
 #
 # Deploying needs, in the repository settings (Settings > Secrets and variables
@@ -107,6 +108,9 @@ jobs:
       vars.LAMBDA_FUNCTION_NAME != '' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # to find the last successful run
     outputs:
       deploy: ${{ steps.diff.outputs.deploy }}
     steps:
@@ -115,26 +119,32 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # The comparison starts from the last successful run on main, not from the
+      # previous push: after a run whose deploy failed, the next push deploys the
+      # changes that never reached the Lambda. A successful run means the Lambda
+      # matched src/ at that commit, deployed or already up to date.
       - name: Did the Lambda code change?
         id: diff
         env:
           EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           # The folder that becomes the Lambda zip, and the workflow that builds it.
           paths="src .github/workflows/deploy.yml"
+          base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?branch=main&status=success&per_page=50" \
+            --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")][0].head_sha // empty')
           if [ "$EVENT" = "workflow_dispatch" ]; then
             echo "Manual run: deploy."
             deploy=true
-          elif ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            echo "Previous commit unknown (new branch or rewritten history): deploy to be safe."
+          elif [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "No earlier successful run on this history: deploy to be safe."
             deploy=true
-          elif git diff --quiet "$BEFORE" "$GITHUB_SHA" -- $paths; then
-            echo "No file that goes into the Lambda changed: skip the deploy."
+          elif git diff --quiet "$base" "$GITHUB_SHA" -- $paths; then
+            echo "Nothing that goes into the Lambda changed since $base: skip the deploy."
             deploy=false
           else
-            echo "Changed:"
-            git diff --name-only "$BEFORE" "$GITHUB_SHA" -- $paths
+            echo "Changed since $base, the last successful run:"
+            git diff --name-only "$base" "$GITHUB_SHA" -- $paths
             deploy=true
           fi
           echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
