@@ -1,7 +1,7 @@
 # FamilyWallAlexa
 
 [![Test and deploy](https://github.com/MassimilianoPellegrino/FamilyWallAlexa/actions/workflows/deploy.yml/badge.svg)](https://github.com/MassimilianoPellegrino/FamilyWallAlexa/actions/workflows/deploy.yml)
-![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
+![Python 3.14](https://img.shields.io/badge/python-3.14-blue)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)
 ![mypy: strict](https://img.shields.io/badge/mypy-strict-informational)
 ![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)
@@ -180,13 +180,13 @@ You need an [Amazon developer account](https://developer.amazon.com/alexa/consol
 Running it stays within the AWS free tier: a few requests a day, under a second each.
 
 The simplest place to run the commands below is **AWS CloudShell**, the terminal
-built into the AWS console (the `>_` icon in the top bar): the AWS CLI, the SAM CLI
-and Python 3.12 are already there, and it uses your console login, so there are no
+built into the AWS console (the `>_` icon in the top bar): the AWS CLI and the SAM
+CLI are already there, and it uses your console login, so there are no
 access keys to create. Upload a zip of this repository with **Actions → Upload
 file** (or `git clone` it), unzip it and `cd` into it. Locally you need the
-[AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html),
-the [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
-and Python 3.12 instead.
+[AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)
+and the [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
+instead; Python 3.14 only if you also want to run the tests.
 
 **1. Create the skill.** In the [Alexa Developer Console](https://developer.amazon.com/alexa/console/ask),
 create a skill: primary locale **Italian (IT)** or **English (US)** / **English
@@ -202,9 +202,11 @@ another one. Copy the skill ID from the skills list (**Copy Skill ID**).
 **2. Deploy the backend.** From the repository folder:
 
 ```
-sam build
 sam deploy --guided
 ```
+
+There is nothing to build first: the function uses only Python's standard library,
+so SAM uploads `src/` as it is.
 
 The guided deploy asks for a stack name (for example `familywall-alexa`), the region
 and the template's parameters: your skill ID and your FamilyWall email and password.

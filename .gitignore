@@ -9,3 +9,4 @@ build/
 .mypy_cache/
 .aws-sam/
 samconfig.toml
+.vscode/

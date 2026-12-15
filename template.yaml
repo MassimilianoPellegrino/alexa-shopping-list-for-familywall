@@ -64,7 +64,7 @@ Resources:
       Description: Adds items to a FamilyWall shopping list from Alexa
       CodeUri: src/
       Handler: lambda_function.lambda_handler
-      Runtime: python3.12
+      Runtime: python3.14
       MemorySize: 128
       Timeout: 8
       LoggingConfig:
