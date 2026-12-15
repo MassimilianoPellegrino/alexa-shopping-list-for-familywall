@@ -34,9 +34,10 @@ sequenceDiagram
     Lambda->>Lambda: check skill ID and user ID<br/>split into ["Latte", "Pane"]
     Lambda->>FW: log in (session cookies + CSRF token)
     Lambda->>FW: find the shopping list (cached)
-    Lambda->>FW: category suggestions per item (cached)
+    Lambda->>FW: categories and past items (only changes once warm)
+    Lambda->>FW: catalogue of suggestions (cached)
     loop each item
-        Lambda->>FW: create task, in its suggested category
+        Lambda->>FW: create task, in its usual or suggested category
     end
     Lambda-->>Alexa: "Ho aggiunto Latte e Pane alla lista della spesa."
     Alexa-->>User: spoken reply
@@ -47,7 +48,8 @@ sequenceDiagram
 2. **The Lambda** accepts the request only if it comes from this skill and from an
    allowed Alexa account, then splits the sentence into items.
 3. **The FamilyWall client** logs in, picks the target list and creates one task per
-   item, in the category FamilyWall suggests for it or the one the user named.
+   item, in the category the user named, or where the family put that item last
+   time, or the one FamilyWall's catalogue suggests.
    A typical request, login included, takes about half a second, well within
    the 8 seconds Alexa allows.
 4. **Alexa** speaks the reply, which says exactly what was added, also when
@@ -66,8 +68,11 @@ sequenceDiagram
 - **The family's real shopping list.** By default items go to FamilyWall's built-in
   shopping list, not just to whichever shopping list comes first.
 - **Automatic categories.** Each item goes to the category FamilyWall's own app
-  suggests for it, as when typing it in the app: *Mozzarella* lands in *Latte &
-  Formaggi*. Items it knows nothing about stay uncategorized.
+  suggests for it, as when typing it in the app. First comes the family's own
+  history: an item goes where it was the last time it was added, so *Fazzoletti
+  strappo* lands in *Casa* if that is where the family keeps it. Then FamilyWall's
+  catalogue of common items: *Mozzarella* lands in *Latte & Formaggi*. Items
+  neither knows stay uncategorized.
 - **Categories by voice.** *"aggiungi detersivo e spugne nella categoria casa"* (in
   English *"add soap and sponges to the household category"*) puts both items in
   *Casa* (*Household*). The spoken name is matched against the existing categories,
@@ -95,9 +100,10 @@ sequenceDiagram
 | Standard library only | Smaller deploy package, faster cold start, no supply chain to maintain. |
 | A cookie jar for every FamilyWall cookie | FamilyWall sits behind an AWS load balancer that routes requests by its `AWSALB` cookie: only the node that handled the login knows the session. |
 | A fresh session on every request | Alexa requests are minutes or days apart; a clean login is simpler and more predictable than reviving an old session. The resolved list ID is still cached while the Lambda is warm. |
+| Past items and categories synced, not refetched | The family's whole history is a few hundred kilobytes. A warm Lambda keeps it and asks FamilyWall only for what changed since its last sync token, like the app does. |
 | Categories named with the word *categoria* / *category* only | *"latte in polvere"* or *"milk in a bottle"* must stay an item; only *"nella categoria …"* / *"to the … category"* names a category. |
 | One table per language | Parsing rules and replies for each language live together in `languages.py`; adding a language means one more entry there, an interaction model and its synonyms. |
-| Conservative automatic categories | An item gets a suggested category only if its name matches a suggestion, exactly or up to plurals when that is unambiguous (*Pesce* and *Pesca* differ): a wrong aisle is worse than none. |
+| Conservative automatic categories | An item gets a category only if its name matches a past item or a suggestion, exactly or up to plurals when that is unambiguous (*Pesce* and *Pesca* differ): a wrong aisle is worse than none. Past items count only in categories the user can still pick, and the newest one wins. |
 | Matching by word stems, plus a synonym table | Lowercase, no accents, final vowels cut: predictable and dependency-free. Meaning comes from a hand-written synonym list per built-in category, tried only after the real names, so the family's own categories always win. A test checks that every synonym leads back to its own category. |
 | No AI model for matching | It would understand any word, but at a cost per request, extra latency and an API key in the Lambda, for a dozen categories. |
 | Fail closed on missing configuration | A forgotten setting must lock the skill, not open it. A rejected request logs the caller's user ID, which is how the owner finds the value to allow. |
@@ -129,8 +135,9 @@ The tests never contact FamilyWall. `tests/fake_familywall.py` is a small HTTP
 server, started inside the test run, that speaks the same protocol as the real API
 and reproduces the behaviour that matters: login cookies and CSRF token, the load
 balancer node check, expired sessions, HTML error pages, HTTP errors and rejected
-items. It also serves lists, category suggestions and categories shaped like the
-real ones, built-in categories in several languages included.
+items. It also serves lists, category suggestions, categories and past items
+shaped like the real ones, built-in categories in several languages and
+incremental sync tokens included.
 
 The suite covers speech parsing, category matching, access control, the FamilyWall
 client, list selection, the Alexa handler end to end and the command line. It runs

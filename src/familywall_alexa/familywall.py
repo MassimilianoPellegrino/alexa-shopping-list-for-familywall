@@ -69,11 +69,49 @@ class AddResult:
 
 
 @dataclass
+class _Synced:
+    """A FamilyWall collection (tasks, categories) kept in memory and updated
+    with its sync token, so a warm Lambda only downloads what changed."""
+    endpoint: str
+    items: dict[str, dict[str, Any]] = field(default_factory=dict)  # metaId -> item
+    token: str = ""
+
+    def clear(self) -> None:
+        self.items.clear()
+        self.token = ""
+
+    def refresh(self) -> list[dict[str, Any]]:
+        try:
+            result = _call(self.endpoint, {"syncToken": self.token} if self.token else {})
+        except AuthFailed:
+            raise
+        except FamilyWallError:
+            if not self.token:
+                raise
+            log.info("sync token refused on %s: downloading everything", self.endpoint)
+            self.clear()
+            return self.refresh()
+        if not isinstance(result, dict):
+            raise FamilyWallError("unexpected response on %s" % self.endpoint)
+        if str(result.get("isSync")).lower() != "true":  # everything, not just the changes
+            self.items.clear()
+        for item in result.get("updatedCreated") or []:
+            if isinstance(item, dict) and item.get("metaId"):
+                self.items[str(item["metaId"])] = item
+        for gone in result.get("deletedIds") or []:
+            self.items.pop(str(gone.get("metaId") if isinstance(gone, dict) else gone), None)
+        self.token = str(result.get("syncToken") or "")
+        return list(self.items.values())
+
+
+@dataclass
 class _State:
     token: str | None = None                # CSRF token of the current session
     target_list: TargetList | None = None   # the list to add to
     # locale -> categories.build_index() of FamilyWall's suggested category numbers
     suggestions: dict[str, dict[str, str]] = field(default_factory=dict)
+    tasks: _Synced = field(default_factory=lambda: _Synced("tasksync"))
+    categories: _Synced = field(default_factory=lambda: _Synced("taskcategorysync"))
 
 
 # A "warm" Lambda reuses module state across invocations. The Alexa handler
@@ -100,6 +138,8 @@ def reset() -> None:
     reset_session()
     _state.target_list = None
     _state.suggestions.clear()
+    _state.tasks.clear()
+    _state.categories.clear()
 
 
 def _has_cookie(name: str) -> bool:
@@ -295,11 +335,9 @@ def _suggestion_table(locale: str) -> dict[str, str]:
 def get_categories(locale: str) -> list[Category]:
     """The shopping categories the user can pick: the family's own ones, and
     the built-in ones of the given language (FamilyWall returns all languages)."""
-    result = _call("taskcategorysync")
-    found = result.get("updatedCreated") if isinstance(result, dict) else None
     language = locale[:2]
     cats: list[Category] = []
-    for cat in found if isinstance(found, list) else []:
+    for cat in _state.categories.refresh():
         if cat.get("taskListType") != SHOPPING_LIST:
             continue
         if cat.get("locale") not in (None, language):  # built-in, another language
@@ -308,6 +346,30 @@ def get_categories(locale: str) -> list[Category]:
             synonyms = SYNONYMS.get(str(cat.get("systemCategoryId") or ""), ())
             cats.append(Category(str(cat["metaId"]), str(cat["name"]), synonyms))
     return cats
+
+
+def _history(locale: str) -> dict[str, str]:
+    """Item name index -> category metaId, from the family's own past items.
+
+    Each item goes where it was the last time it was added, as the app
+    suggests while typing it. Only categories the user can still pick count:
+    not deleted ones, nor built-in ones of another language. Best effort, like
+    the catalogue.
+    """
+    try:
+        visible = {c.id for c in get_categories(locale)}
+        tasks = _state.tasks.refresh()
+    except AuthFailed:
+        raise
+    except FamilyWallError as exc:
+        log.warning("no past items: %s", exc)
+        return {}
+    newest: dict[str, tuple[str, str]] = {}  # normalized name -> (name, category)
+    for task in sorted(tasks, key=lambda t: str(t.get("creationDate") or ""), reverse=True):
+        text, category_id = task.get("text"), str(task.get("taskCategoryId") or "")
+        if isinstance(text, str) and category_id in visible and categories.normalize(text):
+            newest.setdefault(categories.normalize(text), (text, category_id))
+    return categories.build_index(newest.values())
 
 
 def create_category(name: str, list_id: str, locale: str) -> Category:
@@ -329,8 +391,9 @@ def add_items(items: list[str], category: str | None = None,
     """Add the items one by one, and say where they went.
 
     With `category`, all items go to the existing category that best matches
-    it, or to a new one if none does. Without, each item goes to the category
-    FamilyWall suggests for it, if any (as when typing it in the app).
+    it, or to a new one if none does. Without, each item goes where the family
+    put it last time, or else to the category FamilyWall's catalogue suggests,
+    if any (as when typing it in the app).
     If one item fails, the exception carries the ones already added (exc.added).
     """
     target = resolve_list()
@@ -338,7 +401,7 @@ def add_items(items: list[str], category: str | None = None,
     family = _family_id(target.id)
 
     chosen_id = ""
-    suggestions: dict[str, str] = {}
+    history: dict[str, str] = {}
     if target.shopping and category:
         chosen = categories.best_match(category, get_categories(locale))
         if chosen is None:
@@ -348,11 +411,13 @@ def add_items(items: list[str], category: str | None = None,
                  "created" if result.category_created else "existing")
         chosen_id, result.category = chosen.id, chosen.name
     elif target.shopping:
-        suggestions = _suggestion_table(locale)
+        history = _history(locale)
 
     for text in items:
-        number = categories.lookup(suggestions, text)
-        category_id = chosen_id or ("taskCategory/%s_%s" % (family, number) if number else "")
+        category_id = chosen_id or categories.lookup(history, text) or ""
+        if not category_id and target.shopping and not category:
+            number = categories.lookup(_suggestion_table(locale), text)
+            category_id = "taskCategory/%s_%s" % (family, number) if number else ""
         try:
             # Same fields as the web app's quick-add (checked on a real account)
             _call("taskcreate2", {

@@ -3,7 +3,7 @@
 Modules:
   config      settings read from environment variables
   familywall  client for FamilyWall's private web API
-  categories  matching spoken names to categories and suggestions
+  categories  matching spoken names to categories, past items and suggestions
   synonyms    everyday names of FamilyWall's built-in categories
   languages   per-language parsing rules and spoken replies
   speech      turns what the user said into items and a category

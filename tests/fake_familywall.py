@@ -12,8 +12,10 @@ JSON answers wrapped in "a00") and reproduces the behaviour that matters:
 
 It also serves the shopping data the skill reads: the family's lists (one of
 them the built-in shopping list, with a systemId), FamilyWall's catalogue of
-suggested categories per item, and the categories (built-in ones in every
-language, plus the family's own). Ids follow the real "type/<family>_<n>" form.
+suggested categories per item, the categories (built-in ones in every
+language, plus the family's own) and the family's past items. Ids follow the
+real "type/<family>_<n>" form. Tasks and categories are served like the real
+sync calls: everything without a syncToken, only the changes with one.
 """
 
 import itertools
@@ -32,6 +34,13 @@ def _category(number, name, locale=None):
     if locale:  # built-in categories have a language, the family's own have none
         cat.update(locale=locale, systemCategoryId=str(number))
     return cat
+
+
+def _task(n, text, category, created, list_id="taskList/42_2"):
+    """A past item, already ticked off."""
+    return {"metaId": "task/%s_%s" % (FAMILY, n), "text": text, "taskListId": list_id,
+            "taskCategoryId": "taskCategory/%s_%s" % (FAMILY, category) if category else "",
+            "creationDate": created, "complete": "true"}
 
 
 def _ok(result):
@@ -77,12 +86,29 @@ class FakeFamilyWall:
             _category(402, "Panetteria", "it"),
             _category(403, "Latte & Formaggi", "it"),
             _category(404, "Piatti pronti & Surgelati", "it"),
+            _category(410, "Casa", "it"),
             _category(300, "Fruits & Vegetables", "en"),
             _category(304, "Dairy & Eggs", "en"),
             _category(316, "Household", "en"),
             _category(9001, "Farmaci"),
             {"metaId": "taskCategory/42_9002", "name": "Urgenti", "taskListType": "TODOS"},
         ]
+        self.tasks = [  # the family's past items
+            _task(1, "Fazzoletti strappo", 410, "2024-09-26T16:11:19.000Z"),
+            _task(2, "Grissini", 402, "2024-10-03T10:00:00.000Z"),
+            _task(3, "Grissini", 404, "2025-07-20T10:00:00.000Z"),      # moved since: newest wins
+            _task(4, "Mela", 404, "2025-01-01T10:00:00.000Z"),          # not the catalogue's aisle
+            _task(5, "Sale", 404, "2024-05-01T10:00:00.000Z"),
+            _task(6, "Sale", None, "2026-11-09T10:00:00.000Z"),         # uncategorized: no hint
+            _task(7, "Impasto pizza", 7777, "2025-03-01T10:00:00.000Z"),  # category deleted
+            _task(8, "Cheddar", 304, "2026-12-01T10:00:00.000Z"),       # added in English
+            _task(9, "Chiamare idraulico", 9002, "2025-02-02T10:00:00.000Z", "taskList/42_3"),
+        ]
+        self.version = 0              # bumped on every change: the sync token
+        self.deleted = []             # (version, metaId) of deleted tasks and categories
+        self.refuse_sync_tokens = False
+        for item in self.tasks + self.categories:
+            self._touch(item)
         self.task_categories = {}     # task text -> taskCategoryId it was created with
         self.created_categories = []  # form of every taskcategoryput
         self.sessions = {}            # JSESSIONID -> {"token": ..., "node": ...}
@@ -126,6 +152,29 @@ class FakeFamilyWall:
 
     def calls_to(self, endpoint):
         return [c for c in self.calls if c[0] == endpoint]
+
+    def delete_category(self, meta_id):
+        self.categories = [c for c in self.categories if c["metaId"] != meta_id]
+        self.version += 1
+        self.deleted.append((self.version, meta_id))
+
+    def _touch(self, item):
+        self.version += 1
+        item["_version"] = self.version
+        return item
+
+    def _sync(self, req, items, form):
+        token = form.get("syncToken")
+        if token and self.refuse_sync_tokens:
+            self._json(req, _rejected("invalid sync token"))
+            return
+        since = int(token) if token else 0
+        self._json(req, _ok({
+            "updatedCreated": [i for i in items if i["_version"] > since],
+            "deletedIds": [m for v, m in self.deleted if v > since] if token else [],
+            "syncToken": str(self.version),
+            "isSync": "true" if token else "false",
+        }))
 
     # -- request handling --------------------------------------------------
 
@@ -173,13 +222,15 @@ class FakeFamilyWall:
             self._json(req, _ok({"locale": form.get("locale"), "listType": form.get("tasklistType"),
                                  "suggestions": self.suggestions.get(form.get("locale"), [])}))
         elif endpoint == "taskcategorysync":
-            self._json(req, _ok({"updatedCreated": self.categories, "deletedIds": []}))
+            self._sync(req, self.categories, form)
+        elif endpoint == "tasksync":
+            self._sync(req, self.tasks, form)
         elif endpoint == "taskcategoryput":
             if not form.get("name"):
                 self._json(req, _rejected("cat without a name"))
                 return
             self.created_categories.append(form)
-            cat = _category(next(self._ids) + 100000, form["name"])
+            cat = self._touch(_category(next(self._ids) + 100000, form["name"]))
             self.categories.append(cat)
             self._json(req, _ok(cat))
         elif endpoint == "taskcreate2":
@@ -188,7 +239,13 @@ class FakeFamilyWall:
                 return
             self.created.append((form.get("taskListId"), form.get("text")))
             self.task_categories[form.get("text")] = form.get("taskCategoryId")
-            self._json(req, _ok({"metaId": "task/%s_%d" % (FAMILY, next(self._ids))}))
+            task = self._touch({"metaId": "task/%s_%d" % (FAMILY, next(self._ids) + 100000),
+                                "text": form.get("text"), "taskListId": form.get("taskListId"),
+                                "taskCategoryId": form.get("taskCategoryId"),
+                                "creationDate": "2026-12-31T00:00:%02d.000Z" % (self.version % 60),
+                                "complete": "false"})
+            self.tasks.append(task)
+            self._json(req, _ok(task))
         else:
             self._json(req, _rejected("unknown call %s" % endpoint))
 

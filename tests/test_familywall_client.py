@@ -195,6 +195,7 @@ def test_the_suggestion_catalogue_is_downloaded_once(fw):
 
 
 def test_without_suggestions_items_are_still_added(fw):
+    fw.http_errors["tasksync"] = 502
     fw.http_errors["taskgettasksuggestionswcat"] = 502
     assert client.add_items(["Latte"]).added == ["Latte"]
     assert fw.task_categories == {"Latte": ""}
@@ -207,6 +208,76 @@ def test_a_list_that_is_not_for_shopping_gets_no_categories(fw, monkeypatch):
     assert fw.task_categories == {"Latte": ""}
     assert not fw.calls_to("taskgettasksuggestionswcat")
     assert not fw.calls_to("taskcategorysync")
+
+
+# -- where the family put an item before ------------------------------------
+
+def test_an_item_goes_where_the_family_put_it_last_time(fw):
+    client.add_items(["Fazzoletti strappo", "fazzoletti strappi", "Grissini"])
+    assert fw.task_categories == {
+        "Fazzoletti strappo": "taskCategory/42_410",  # not in the catalogue
+        "fazzoletti strappi": "taskCategory/42_410",  # plural, any case
+        "Grissini": "taskCategory/42_404",            # the newest of two
+    }
+
+
+def test_the_familys_habit_beats_the_catalogue(fw):
+    client.add_items(["Mela", "Pane"])
+    assert fw.task_categories == {"Mela": "taskCategory/42_404", "Pane": "taskCategory/42_402"}
+
+
+def test_past_items_without_a_usable_category_are_no_hint(fw):
+    client.add_items(["Sale", "Impasto pizza", "Cheddar", "Chiamare idraulico"])
+    assert fw.task_categories == {
+        "Sale": "taskCategory/42_404",  # the newest has no category: the one before counts
+        "Impasto pizza": "",            # its category was deleted
+        "Cheddar": "",                  # an English category, not shown in Italian
+        "Chiamare idraulico": "",       # a to-do list's category
+    }
+
+
+def test_past_items_follow_the_locale(fw):
+    client.add_items(["Cheddar"], locale="en_US")
+    assert fw.task_categories == {"Cheddar": "taskCategory/42_304"}
+
+
+def test_an_item_added_by_voice_is_remembered(fw):
+    client.add_items(["Sciarpa"], category="Casa")
+    client.reset_session()
+    client.add_items(["Sciarpe"])
+    assert fw.task_categories["Sciarpe"] == "taskCategory/42_410"
+
+
+def test_only_changes_are_downloaded_after_the_first_time(fw):
+    start = fw.version
+    client.add_items(["Latte"])
+    client.reset_session()
+    client.add_items(["Pane"])
+    for endpoint in ("tasksync", "taskcategorysync"):
+        first, second = (form for _, form, _, _ in fw.calls_to(endpoint))
+        assert "syncToken" not in first
+        assert second["syncToken"] == str(start)  # the token the first answer gave
+
+
+def test_a_deleted_category_stops_being_a_hint(fw):
+    client.add_items(["Latte"])
+    fw.delete_category("taskCategory/42_410")
+    client.add_items(["Fazzoletti strappo"])
+    assert fw.task_categories["Fazzoletti strappo"] == ""
+
+
+def test_a_refused_sync_token_downloads_everything_again(fw):
+    client.add_items(["Latte"])
+    fw.refuse_sync_tokens = True
+    client.add_items(["Fazzoletti strappo"])
+    assert fw.task_categories["Fazzoletti strappo"] == "taskCategory/42_410"
+    assert "syncToken" not in fw.calls_to("tasksync")[-1][1]
+
+
+def test_without_past_items_the_catalogue_still_works(fw):
+    fw.http_errors["tasksync"] = 502
+    client.add_items(["Fazzoletti strappo", "Mela"])
+    assert fw.task_categories == {"Fazzoletti strappo": "", "Mela": "taskCategory/42_400"}
 
 
 # -- the category the user asks for ---------------------------------------
@@ -234,18 +305,18 @@ def test_categories_of_other_languages_or_lists_are_not_candidates(fw, spoken):
 
 
 def test_a_new_category_is_created_only_when_nothing_matches(fw):
-    result = client.add_items(["Detersivo"], category="Detersivi")
-    assert (result.category, result.category_created) == ("Detersivi", True)
+    result = client.add_items(["Sciarpa"], category="Regali")
+    assert (result.category, result.category_created) == ("Regali", True)
     form, = fw.created_categories
-    assert form == {"name": "Detersivi", "emoji": client.NEW_CATEGORY_EMOJI,
+    assert form == {"name": "Regali", "emoji": client.NEW_CATEGORY_EMOJI,
                     "taskListType": "SHOPPING_LIST", "tasklistId": SYSTEM_LIST,
                     "locale": "it", "partnerScope": "Family"}
-    assert fw.task_categories["Detersivo"] == fw.categories[-1]["metaId"]
+    assert fw.task_categories["Sciarpa"] == fw.categories[-1]["metaId"]
 
 
 def test_a_refused_category_adds_nothing(fw):
     fw.http_errors["taskcategoryput"] = 500
     with pytest.raises(client.FamilyWallError) as caught:
-        client.add_items(["Detersivo"], category="Detersivi")
+        client.add_items(["Sciarpa"], category="Regali")
     assert caught.value.added == []
     assert fw.created == []
