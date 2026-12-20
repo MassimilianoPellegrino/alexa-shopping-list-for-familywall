@@ -66,8 +66,10 @@ def main(argv: list[str]) -> int:
             print("%-14s %-30s %s" % (lst.get("taskListType"), lst.get("name"), lst.get("metaId")))
         return 0
     if command == "items":
-        for text, category_name in familywall.get_open_items():
-            print("%-30s %s" % (text, category_name or "-"))
+        to_buy = familywall.get_open_items()
+        width = max((len(text) for text, _ in to_buy), default=0)
+        for text, category_name in to_buy:
+            print("%-*s  %s" % (width, text, category_name or "-"))
         return 0
     if command == "categories":
         locale = argv[1] if len(argv) > 1 else DEFAULT_LOCALE
