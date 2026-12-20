@@ -309,6 +309,13 @@ class FakeFamilyWall:
                 return
             self._touch(task)["taskCategoryId"] = form.get("taskCategoryId")
             self._json(req, _ok({}))
+        elif endpoint == "taskupdate2":  # changes only the fields it is given
+            task = next((t for t in self.tasks if t["metaId"] == form.get("taskId")), None)
+            if task is None:
+                self._json(req, _rejected("unknown task"))
+                return
+            self._touch(task).update({k: v for k, v in form.items() if k in task})
+            self._json(req, _ok(task))
         elif endpoint == "metadelete":
             meta_id = form.get("id.0")
             if meta_id not in [t["metaId"] for t in self.tasks]:

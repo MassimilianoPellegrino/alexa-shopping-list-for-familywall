@@ -379,6 +379,7 @@ python src/lambda_function.py categories                        # the categories
 python src/lambda_function.py add "milk, bread and eggs"        # really adds the items
 python src/lambda_function.py add "latte, pane e uova" it-IT    # the same, in Italian
 python src/lambda_function.py move "soap" "household"           # moves an item still to buy to a category
+python src/lambda_function.py rename "soap" "Hand soap"         # renames an item still to buy
 python src/lambda_function.py delete "soap"                     # deletes an item still to buy, after asking
 ```
 

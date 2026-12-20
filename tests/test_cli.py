@@ -85,6 +85,35 @@ def test_a_move_that_finds_nothing_says_why(fw, capsys):
     assert "Not moved: no item to buy is called 'soap'" in capsys.readouterr().err
 
 
+def test_rename_changes_the_name_and_keeps_the_category(fw, capsys):
+    lambda_function.main(["add", "soap to the household category"])
+    assert lambda_function.main(["rename", "soap", "Hand soap"]) == 0
+    assert "Renamed 'Soap' to 'Hand soap'" in capsys.readouterr().out
+    lambda_function.main(["items"])
+    assert capsys.readouterr().out == "Hand soap  Household\n"
+
+
+def test_rename_can_change_only_the_capitals(fw, capsys):
+    lambda_function.main(["add", "soap"])
+    assert lambda_function.main(["rename", "soap", "SOAP"]) == 0
+    assert "Renamed 'Soap' to 'SOAP'" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("name", "new_name", "reason"),
+    [
+        ("soap", "MILK", "'Milk' is already in the list"),
+        ("soap", " ", "the new name is empty"),
+        ("Candeline", "Candele", "no item to buy is called 'Candeline'"),  # already bought
+    ],
+)
+def test_a_rename_that_would_go_wrong_is_refused(fw, capsys, name, new_name, reason):
+    lambda_function.main(["add", "soap and milk"])
+    assert lambda_function.main(["rename", name, new_name]) == 1
+    assert "Not renamed: " + reason in capsys.readouterr().err
+    assert fw.calls_to("taskupdate2") == []
+
+
 def _answer(monkeypatch, text):
     monkeypatch.setattr("sys.stdin", io.StringIO(text))
 

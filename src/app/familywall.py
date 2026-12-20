@@ -403,6 +403,24 @@ def find_item(name: str) -> tuple[str, str]:
     return str(tasks[0]["metaId"]), str(tasks[0]["text"])
 
 
+def rename_item(name: str, new_name: str) -> tuple[str, str]:
+    """Rename an item still to buy, unless another one already has the new name.
+
+    Returns the old and the new name as written in FamilyWall.
+    """
+    item_id, old_name = find_item(name)
+    new_name = new_name.strip()
+    if not new_name:
+        raise FamilyWallError("the new name is empty")
+    for task in _open_tasks():
+        same_name = categories.normalize(str(task.get("text") or "")) == categories.normalize(new_name)
+        if same_name and str(task["metaId"]) != item_id:
+            raise FamilyWallError("'%s' is already in the list" % task["text"])
+    # What FamilyWall's web app sends when an item is edited, with the changed field only
+    _call("taskupdate2", {"taskId": item_id, "text": new_name})
+    return old_name, new_name
+
+
 def delete_item(item_id: str) -> None:
     """Delete an item for good, unlike ticking it off, which keeps it among the past items."""
     # What FamilyWall's web app sends when an item is deleted
