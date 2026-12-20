@@ -21,6 +21,7 @@ class Language:
     category: re.Pattern[str]  # groups: items, name (and before, for "the X category")
     article: re.Pattern[str]  # a leading "the", "a", "il", "una"..., dropped from each item
     affirmation: re.Pattern[str]  # a leading "yes", "ok", "sì"..., dropped from what was said
+    courtesy: re.Pattern[str]  # a trailing "please", "thanks", "grazie"..., never part of an item
     # Replies. {items}, {where}, {name}, {category} are filled in.
     launch: str
     ask_again: str
@@ -61,6 +62,13 @@ ENGLISH = Language(
     article=re.compile(r"^(?:the|a|an|some)\s+", re.IGNORECASE),
     affirmation=re.compile(
         r"^(?:yes|yeah|yep|ok|okay|sure)\b[\s,.!]*(?:(?:add|put|buy)\b\s*)?", re.IGNORECASE
+    ),
+    # "please", "thanks a lot", "thank you Alexa", also one after the other
+    courtesy=re.compile(
+        r"(?:(?:^|[\s,.!]+)(?:and\s+)?"
+        r"(?:please|(?:thanks|thank\s+you)(?:\s+(?:a\s+lot|so\s+much|very\s+much))?(?:\s+alexa)?))+"
+        r"[\s,.!]*$",
+        re.IGNORECASE,
     ),
     launch="Tell me what to add to the list, for example: add milk.",
     ask_again="What would you like to add?",
@@ -111,6 +119,15 @@ ITALIAN = Language(
     # "sì aggiungi pane"
     affirmation=re.compile(
         r"^(?:sì|si|ok|okay)\b[\s,.!]*(?:(?:aggiungi|metti|segna|inserisci|compra)\b\s*)?",
+        re.IGNORECASE,
+    ),
+    # "please" ("per favore", "per piacere", "per cortesia"), "thanks" ("grazie",
+    # "grazie mille", "molte grazie"), also one after the other
+    courtesy=re.compile(
+        r"(?:(?:^|[\s,.!]+)(?:e\s+)?"
+        r"(?:per\s+(?:favore|piacere|cortesia)"
+        r"|(?:(?:molte|tante)\s+)?grazie(?:\s+(?:mille|tante))?(?:\s+alexa)?))+"
+        r"[\s,.!]*$",
         re.IGNORECASE,
     ),
     launch="Dimmi cosa aggiungere alla lista, per esempio: aggiungi latte.",

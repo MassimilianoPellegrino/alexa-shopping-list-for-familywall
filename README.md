@@ -76,7 +76,8 @@ sequenceDiagram
   duplicates are dropped and a trailing *"to my shopping list"* / *"alla lista
   della spesa"* is ignored. A leading article goes too: *"the milk and a banana"*
   (*"il latte e una banana"*) adds *Milk* and *Banana*, so they match
-  FamilyWall's catalogue and the family's history. Splitting on *and* / *e* can be
+  FamilyWall's catalogue and the family's history. So do polite words at the end:
+  *"milk, please"* (*"latte, grazie"*) adds just *Milk*. Splitting on *and* / *e* can be
   turned off for items like *"salt and pepper"*.
 - **The family's real shopping list.** By default items go to FamilyWall's built-in
   shopping list, not just to whichever shopping list comes first.

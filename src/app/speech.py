@@ -6,8 +6,13 @@ from app.config import env
 from app.languages import Language
 
 
+def _strip_courtesy(text: str, lang: Language) -> str:
+    """Drop trailing polite words: "milk please" -> "milk", "latte grazie" -> "latte"."""
+    return lang.courtesy.sub("", text).strip()
+
+
 def _strip_list(text: str, lang: Language) -> str:
-    return lang.trailing.sub("", text.strip()).strip()
+    return lang.trailing.sub("", _strip_courtesy(text, lang)).strip()
 
 
 def _strip_article(item: str, lang: Language) -> str:
@@ -39,6 +44,7 @@ def parse_items(raw: str | None, lang: Language) -> list[str]:
 
     A leading article is dropped from each item: "the milk and a banana" gives
     ["Milk", "Banana"], so the item matches FamilyWall's catalog and history.
+    So are polite words after any item: "milk please, and bread, thanks".
 
     FW_SPLIT_AND=false splits on commas only, for items like "salt and pepper".
     """
@@ -50,7 +56,7 @@ def parse_items(raw: str | None, lang: Language) -> list[str]:
     items: list[str] = []
     seen: set[str] = set()
     for part in parts:
-        item = _strip_article(part.strip(" ."), lang)
+        item = _strip_article(_strip_courtesy(part, lang).strip(" ."), lang)
         if item and item.lower() not in seen:
             seen.add(item.lower())
             items.append(_capitalize(item))

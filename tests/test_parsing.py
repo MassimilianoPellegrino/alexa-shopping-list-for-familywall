@@ -73,6 +73,26 @@ def test_english_drops_articles_and_a_leading_yes(spoken, items):
     assert parse_request(spoken, ENGLISH) == (items, None)
 
 
+@pytest.mark.parametrize(
+    "spoken, items, category",
+    [
+        ("breadsticks please", ["Breadsticks"], None),
+        ("breadsticks, thank you", ["Breadsticks"], None),
+        ("milk and bread please thanks a lot", ["Milk", "Bread"], None),
+        ("milk please and bread and thanks Alexa", ["Milk", "Bread"], None),
+        ("milk to my shopping list please", ["Milk"], None),
+        ("milk please to my shopping list", ["Milk"], None),
+        ("milk to the dairy category please", ["Milk"], "Dairy"),
+        ("milk please to the dairy category", ["Milk"], "Dairy"),
+        ("thank you cards", ["Thank you cards"], None),
+        ("thank you", [], None),
+        ("yes please", [], None),
+    ],
+)
+def test_english_drops_trailing_polite_words(spoken, items, category):
+    assert parse_request(spoken, ENGLISH) == (items, category)
+
+
 def test_english_a_yes_alone_is_nothing_to_add():
     assert parse_request("yes", ENGLISH) == ([], None)
 
@@ -158,6 +178,31 @@ def test_italian_drops_the_article_before_a_category():
 )
 def test_italian_drops_a_leading_yes(spoken):
     assert parse_request(spoken, ITALIAN) == (["Pane"], None)
+
+
+@pytest.mark.parametrize(
+    "spoken, items, category",
+    [
+        ("grissini grazie", ["Grissini"], None),
+        ("grissini, per favore", ["Grissini"], None),
+        ("latte e pane per piacere grazie mille", ["Latte", "Pane"], None),
+        ("latte per favore e pane e grazie Alexa", ["Latte", "Pane"], None),
+        ("latte alla lista della spesa grazie", ["Latte"], None),
+        ("latte grazie alla lista della spesa", ["Latte"], None),
+        ("latte nella categoria latticini per cortesia", ["Latte"], "Latticini"),
+        ("latte per favore nella categoria latticini", ["Latte"], "Latticini"),
+        ("grazie", [], None),
+        ("sì grazie", [], None),
+    ],
+)
+def test_italian_drops_trailing_polite_words(spoken, items, category):
+    assert parse_request(spoken, ITALIAN) == (items, category)
+
+
+def test_english_and_italian_polite_words_take_their_conjunction_away(monkeypatch):
+    monkeypatch.setenv("FW_SPLIT_AND", "false")
+    assert parse_items("salt and pepper and thanks", ENGLISH) == ["Salt and pepper"]
+    assert parse_items("sale e pepe e grazie", ITALIAN) == ["Sale e pepe"]
 
 
 def test_italian_a_yes_alone_is_nothing_to_add():
