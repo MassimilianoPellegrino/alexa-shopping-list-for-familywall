@@ -345,6 +345,22 @@ def get_categories(locale: str) -> list[Category]:
     return cats
 
 
+def get_open_items() -> list[tuple[str, str]]:
+    """The items still to buy in the target list, as (name, category name).
+
+    The category name is empty for an item without one. Sorted by category,
+    with the uncategorized items last.
+    """
+    list_id = resolve_list().id
+    names = {str(cat["metaId"]): str(cat.get("name") or "") for cat in _state.categories.refresh()}
+    items = [
+        (str(task.get("text") or ""), names.get(str(task.get("taskCategoryId") or ""), ""))
+        for task in _state.tasks.refresh()
+        if task.get("taskListId") == list_id and str(task.get("complete")).lower() != "true"
+    ]
+    return sorted(items, key=lambda item: (not item[1], item[1].lower(), item[0].lower()))
+
+
 def _history(locale: str) -> dict[str, str]:
     """Item name index -> category metaId, from the family's own past items.
 

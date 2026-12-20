@@ -3,12 +3,32 @@
 import os
 
 import lambda_function
+from tests.fake_familywall import _task
 
 
 def test_list_prints_every_list(fw, capsys):
     assert lambda_function.main(["list"]) == 0
     out = capsys.readouterr().out
     assert "SHOPPING_LIST" in out and "Spesa settimanale" in out and "taskList/42_3" in out
+
+
+def test_items_prints_what_is_still_to_buy(fw, capsys):
+    """Not the items already ticked off, nor those of other lists."""
+    open_items = [
+        ("Yogurt", 410, "taskList/42_2"),
+        ("Cheddar", 304, "taskList/42_2"),
+        ("Aspirin", None, "taskList/42_2"),
+        ("Call the plumber", None, "taskList/42_3"),
+    ]
+    for n, (text, category, list_id) in enumerate(open_items, start=101):
+        task = _task(n, text, category, "2026-12-01T10:00:00.000Z", list_id)
+        fw.tasks.append(fw._touch({**task, "complete": "false"}))
+    assert lambda_function.main(["items"]) == 0
+    assert [line.split(maxsplit=1) for line in capsys.readouterr().out.splitlines()] == [
+        ["Yogurt", "Casa"],
+        ["Cheddar", "Dairy & Eggs"],
+        ["Aspirin", "-"],
+    ]
 
 
 def test_categories_prints_the_ones_that_can_be_named(fw, capsys):

@@ -374,6 +374,7 @@ Then talk to the real FamilyWall from the terminal:
 
 ```
 python src/lambda_function.py list                              # your lists, with type and ID
+python src/lambda_function.py items                             # what is still to buy, with its category
 python src/lambda_function.py categories                        # the categories that can be named
 python src/lambda_function.py add "milk, bread and eggs"        # really adds the items
 python src/lambda_function.py add "latte, pane e uova" it-IT    # the same, in Italian

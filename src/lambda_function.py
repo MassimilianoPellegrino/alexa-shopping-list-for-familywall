@@ -17,6 +17,7 @@ Environment variables:
 Command line usage, to test without Alexa (reads .env from the repository root,
 see scripts/pull_env.py):
   python src/lambda_function.py list
+  python src/lambda_function.py items
   python src/lambda_function.py categories [LOCALE]
   python src/lambda_function.py add "milk, bread and eggs" [LOCALE]
   python src/lambda_function.py add "soap to the household category"
@@ -63,6 +64,10 @@ def main(argv: list[str]) -> int:
     if command == "list":
         for lst in familywall.get_lists():
             print("%-14s %-30s %s" % (lst.get("taskListType"), lst.get("name"), lst.get("metaId")))
+        return 0
+    if command == "items":
+        for text, category_name in familywall.get_open_items():
+            print("%-30s %s" % (text, category_name or "-"))
         return 0
     if command == "categories":
         locale = argv[1] if len(argv) > 1 else DEFAULT_LOCALE
