@@ -90,6 +90,27 @@ def _done(text: str, lang: Language, conversation: bool) -> Response:
     return reply(text)
 
 
+def _outcome(result: familywall.AddResult, lang: Language) -> str:
+    """What was added and where, and what was already in the list."""
+    name = None if result.list_name is None else say_name(result.list_name, lang)
+    there = join_items(result.already_there, lang)
+    several = len(result.already_there) > 1
+    if not result.added:
+        where = lang.in_shopping_list if name is None else lang.in_named_list.format(name=name)
+        return lang.already_there[several].format(items=there, where=where)
+
+    where = lang.to_shopping_list if name is None else lang.to_named_list.format(name=name)
+    added = join_items(result.added, lang)
+    if result.category is None:
+        text = lang.added.format(items=added, where=where)
+    else:
+        template = lang.added_in_new_category if result.category_created else lang.added_in_category
+        text = template.format(items=added, where=where, category=say_name(result.category, lang))
+    if there:
+        text += " " + lang.also_there[several].format(items=there)
+    return text
+
+
 def _handle_add(intent: dict[str, Any], locale: str | None, lang: Language, conversation: bool) -> Response:
     slot = (intent.get("slots") or {}).get("item") or {}
     items, category = parse_request(slot.get("value"), lang)
@@ -106,20 +127,7 @@ def _handle_add(intent: dict[str, Any], locale: str | None, lang: Language, conv
             return reply(lang.partly_added.format(items=join_items(exc.added, lang)))
         return reply(lang.not_added.format(items=join_items(items, lang)))
 
-    where = (
-        lang.to_shopping_list
-        if result.list_name is None
-        else lang.to_named_list.format(name=say_name(result.list_name, lang))
-    )
-    added = join_items(result.added, lang)
-    if result.category is None:
-        return _done(lang.added.format(items=added, where=where), lang, conversation)
-    template = lang.added_in_new_category if result.category_created else lang.added_in_category
-    return _done(
-        template.format(items=added, where=where, category=say_name(result.category, lang)),
-        lang,
-        conversation,
-    )
+    return _done(_outcome(result, lang), lang, conversation)
 
 
 def handle(event: Event) -> Response:

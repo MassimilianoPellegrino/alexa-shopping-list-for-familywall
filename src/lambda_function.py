@@ -93,6 +93,8 @@ def main(argv: list[str]) -> int:
         print("Items:", items, "| category:", category)
         result = familywall.add_items(items, familywall_locale(locale), category=category)
         print("Added to '%s': %s" % (result.list_name or "the shopping list", result.added))
+        if result.already_there:
+            print("Already in the list:", result.already_there)
         if result.category:
             print("Category: %s%s" % (result.category, " (new)" if result.category_created else ""))
         return 0

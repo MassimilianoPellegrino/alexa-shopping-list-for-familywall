@@ -40,6 +40,11 @@ class Language:
     added_in_new_category: str
     to_shopping_list: str
     to_named_list: str
+    # The items not added because they are still to buy: (one item, several items)
+    already_there: tuple[str, str]  # when nothing was added
+    also_there: tuple[str, str]  # after saying what was added
+    in_shopping_list: str
+    in_named_list: str
 
 
 ENGLISH = Language(
@@ -90,6 +95,11 @@ ENGLISH = Language(
     added_in_new_category="I added {items} {where}, in the new {category} category.",
     to_shopping_list="to the shopping list",
     to_named_list="to the {name} list",
+    # "You have" fits one item and several, also when the item is a plural: "eggs"
+    already_there=("You already have {items} {where}.", "You already have {items} {where}."),
+    also_there=("You already had {items} on the list.", "You already had {items} on the list."),
+    in_shopping_list="on the shopping list",
+    in_named_list="on the {name} list",
 )
 
 ITALIAN = Language(
@@ -150,6 +160,10 @@ ITALIAN = Language(
     added_in_new_category="Ho aggiunto {items} {where}, nella nuova categoria {category}.",
     to_shopping_list="alla lista della spesa",
     to_named_list="alla lista {name}",
+    already_there=("{items} è già {where}.", "{items} sono già {where}."),
+    also_there=("{items} era già nella lista.", "{items} erano già nella lista."),
+    in_shopping_list="nella lista della spesa",
+    in_named_list="nella lista {name}",
 )
 
 LANGUAGES = {lang.code: lang for lang in (ENGLISH, ITALIAN)}

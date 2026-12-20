@@ -65,6 +65,7 @@ class AddResult:
     list_name: str | None  # as TargetList.name
     category: str | None = None  # the category the user asked for, as named in FamilyWall
     category_created: bool = False  # no existing category matched, so it was created
+    already_there: list[str] = field(default_factory=list)  # not added: still to buy in the list
 
 
 @dataclass
@@ -345,14 +346,19 @@ def get_categories(locale: str) -> list[Category]:
     return cats
 
 
-def _open_tasks() -> list[dict[str, Any]]:
-    """The tasks of the target list that are not ticked off yet."""
-    list_id = resolve_list().id
+def _still_open(tasks: list[dict[str, Any]], list_id: str) -> list[dict[str, Any]]:
+    """The tasks of the list that are not ticked off yet."""
     return [
         task
-        for task in _state.tasks.refresh()
+        for task in tasks
         if task.get("taskListId") == list_id and str(task.get("complete")).lower() != "true"
     ]
+
+
+def _open_tasks() -> list[dict[str, Any]]:
+    """The items still to buy in the target list."""
+    list_id = resolve_list().id
+    return _still_open(_state.tasks.refresh(), list_id)
 
 
 def get_open_items() -> list[tuple[str, str]]:
@@ -428,7 +434,18 @@ def delete_item(item_id: str) -> None:
         raise FamilyWallError("FamilyWall did not confirm the deletion")
 
 
-def _history(locale: str) -> dict[str, str]:
+def _known_tasks() -> list[dict[str, Any]]:
+    """Every task of the family, or none if FamilyWall can't tell: adding goes on without them."""
+    try:
+        return _state.tasks.refresh()
+    except AuthFailed:
+        raise
+    except FamilyWallError as exc:
+        log.warning("no past items: %s", exc)
+        return []
+
+
+def _history(tasks: list[dict[str, Any]], locale: str) -> dict[str, str]:
     """Item name index -> category metaId, from the family's own past items.
 
     Each item goes where it was the last time it was added, as the app
@@ -438,11 +455,10 @@ def _history(locale: str) -> dict[str, str]:
     """
     try:
         visible = {c.id for c in get_categories(locale)}
-        tasks = _state.tasks.refresh()
     except AuthFailed:
         raise
     except FamilyWallError as exc:
-        log.warning("no past items: %s", exc)
+        log.warning("past items not used: %s", exc)
         return {}
     newest: dict[str, tuple[str, str]] = {}  # normalized name -> (name, category)
     for task in sorted(tasks, key=lambda t: str(t.get("creationDate") or ""), reverse=True):
@@ -472,6 +488,9 @@ def create_category(name: str, list_id: str, locale: str) -> Category:
 def add_items(items: list[str], locale: str, category: str | None = None) -> AddResult:
     """Add the items one by one, and say where they went.
 
+    An item still to buy in the list is not added again. Only the same name
+    counts, ignoring case, accents and punctuation: a looser match could take
+    one item for another, and the one asked for would never be bought.
     With `category`, all items go to the existing category that best matches
     it, or to a new one if none does. Without, each item goes where the family
     put it last time, or else to the category FamilyWall's catalogue suggests,
@@ -481,6 +500,15 @@ def add_items(items: list[str], locale: str, category: str | None = None) -> Add
     target = resolve_list()
     result = AddResult(added=[], list_name=target.name)
     family = _family_id(target.id)
+
+    tasks = _known_tasks()
+    to_buy = {categories.normalize(str(t.get("text") or "")) for t in _still_open(tasks, target.id)} - {""}
+    result.already_there = [text for text in items if categories.normalize(text) in to_buy]
+    items = [text for text in items if text not in result.already_there]
+    if result.already_there:
+        log.info("%d already in the list, %d to add", len(result.already_there), len(items))
+    if not items:
+        return result  # before the category: it would be created for nothing
 
     chosen_id = ""
     history: dict[str, str] = {}
@@ -497,7 +525,7 @@ def add_items(items: list[str], locale: str, category: str | None = None) -> Add
         )
         chosen_id, result.category = chosen.id, chosen.name
     elif target.shopping:
-        history = _history(locale)
+        history = _history(tasks, locale)
 
     for text in items:
         category_id = chosen_id or categories.lookup(history, text) or ""

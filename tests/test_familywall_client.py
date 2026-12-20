@@ -357,10 +357,50 @@ def test_a_refused_login_during_a_sync_of_changes_is_not_retried(fw):
     assert fw.created == [(SYSTEM_LIST, "Latte")]
 
 
-def test_without_past_items_the_catalogue_still_works(fw):
-    fw.http_errors["tasksync"] = 502
+@pytest.mark.parametrize("endpoint", ["tasksync", "taskcategorysync"])
+def test_without_past_items_the_catalogue_still_works(fw, endpoint):
+    fw.http_errors[endpoint] = 502
     client.add_items(["Candeline", "Mela"], IT)
     assert fw.task_categories == {"Candeline": "", "Mela": "taskCategory/42_400"}
+
+
+# -- items already in the list ----------------------------------------------
+
+
+def test_an_item_still_to_buy_is_not_added_again(fw):
+    fw.add_open_task(101, "Caffè")
+    result = client.add_items(["caffe", "Pane"], IT)
+    assert (result.added, result.already_there) == (["Pane"], ["caffe"])
+    assert [text for _, text in fw.created] == ["Pane"]
+
+
+def test_an_item_already_bought_is_added_again(fw):
+    result = client.add_items(["Candeline"], IT)  # ticked off in the past
+    assert (result.added, result.already_there) == (["Candeline"], [])
+
+
+def test_an_item_of_another_list_is_still_added(fw):
+    fw.add_open_task(101, "Soap", list_id="taskList/42_3")
+    assert client.add_items(["Soap"], "en_US").added == ["Soap"]
+
+
+def test_a_similar_name_is_another_item(fw):
+    """Peach and fish differ by the last vowel, like a singular and its plural."""
+    fw.add_open_task(101, "Pesca")
+    assert client.add_items(["Pesce"], IT).added == ["Pesce"]
+
+
+def test_no_category_is_created_for_items_already_there(fw):
+    fw.add_open_task(101, "Candles")
+    result = client.add_items(["Candles"], "en_US", category="gifts")
+    assert (result.already_there, result.category) == (["Candles"], None)
+    assert fw.created_categories == []
+
+
+def test_when_the_list_cannot_be_read_items_are_added_anyway(fw):
+    fw.add_open_task(101, "Soap")
+    fw.http_errors["tasksync"] = 502
+    assert client.add_items(["Soap"], "en_US").added == ["Soap"]
 
 
 # -- moving an item to another category ------------------------------------
@@ -377,6 +417,7 @@ def test_a_moved_item_changes_category_and_nothing_else(fw):
 def test_a_moved_item_goes_there_next_time(fw):
     client.add_items(["Soap"], "en_US", category="Dairy")
     client.move_item("Soap", "household", "en_US")
+    fw.tick_off("Soap")
     client.add_items(["Soap"], "en_US")
     assert fw.task_categories["Soap"] == "taskCategory/42_316"
 

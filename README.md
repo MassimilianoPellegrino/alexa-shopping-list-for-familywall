@@ -47,7 +47,7 @@ sequenceDiagram
     Lambda->>FW: find the shopping list (cached)
     Lambda->>FW: categories and past items (only changes once warm)
     Lambda->>FW: catalogue of suggestions (cached)
-    loop each item
+    loop each item not in the list yet
         Lambda->>FW: create task, in its usual or suggested category
     end
     Lambda-->>Alexa: "I added Milk and Bread to the shopping list."
@@ -79,6 +79,10 @@ sequenceDiagram
   FamilyWall's catalogue and the family's history. So do polite words at the end:
   *"milk, please"* (*"latte, grazie"*) adds just *Milk*. Splitting on *and* / *e* can be
   turned off for items like *"salt and pepper"*.
+- **No duplicates.** An item still to buy is not added again, and Alexa says so:
+  *"I added Bread to the shopping list. You already had Milk on the list."* Only the
+  same name counts, whatever the capitals and accents. Once ticked off, an item can
+  be added again.
 - **The family's real shopping list.** By default items go to FamilyWall's built-in
   shopping list, not just to whichever shopping list comes first.
 - **Automatic categories.** Each item goes to the category FamilyWall's own app
@@ -123,6 +127,7 @@ sequenceDiagram
 | Past items and categories synced, not refetched | The family's whole history is a few hundred kilobytes. A warm Lambda keeps it and asks FamilyWall only for what changed since its last sync token, like the app does. |
 | Categories named with the word *category* / *categoria* only | *"milk in a bottle"* or *"latte in polvere"* must stay an item; only *"to the … category"* / *"nella categoria …"* names a category. |
 | One table per language | Parsing rules and replies for each language live together in `languages.py`; adding a language means one more entry there, an interaction model and its synonyms. |
+| Duplicates by exact name only | A missed duplicate costs a line in the list, a wrong one an item nobody buys: up to plurals, *pesca* (peach) and *pesce* (fish) would be the same. If FamilyWall can't say what is in the list, items are added anyway. |
 | Conservative automatic categories | An item gets a category only if its name matches a past item or a suggestion, exactly or up to plurals when that is unambiguous (*Pesce* and *Pesca* differ): a wrong aisle is worse than none. Past items count only in categories the user can still pick, and the newest one wins. |
 | Matching by word stems, plus a synonym table | Lowercase, no accents, final vowels cut: predictable and dependency-free. Meaning comes from a hand-written synonym list per built-in category, tried only after the real names, so the family's own categories always win. A test checks that every synonym leads back to its own category. |
 | No AI model for matching | It would understand any word, but at a cost per request, extra latency and an API key in the Lambda, for a dozen categories. |

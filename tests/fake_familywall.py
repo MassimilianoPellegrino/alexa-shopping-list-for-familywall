@@ -179,6 +179,16 @@ class FakeFamilyWall:
     def calls_to(self, endpoint):
         return [c for c in self.calls if c[0] == endpoint]
 
+    def add_open_task(self, n, text, category=None, list_id="taskList/42_2"):
+        """An item still to buy that someone else in the family added."""
+        task = _task(n, text, category, "2026-12-01T10:00:00.000Z", list_id)
+        self.tasks.append(self._touch({**task, "complete": "false"}))
+
+    def tick_off(self, text):
+        for task in self.tasks:
+            if task["text"] == text:
+                self._touch(task)["complete"] = "true"
+
     def delete_category(self, meta_id):
         self.categories = [c for c in self.categories if c["metaId"] != meta_id]
         self.version += 1

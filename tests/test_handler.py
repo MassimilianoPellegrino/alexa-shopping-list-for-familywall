@@ -53,6 +53,20 @@ def test_english_new_category(fw):
     assert form["locale"] == "en"
 
 
+@pytest.mark.parametrize(
+    ("said", "reply"),
+    [
+        ("eggs", "You already have Eggs on the shopping list."),
+        ("milk and eggs", "You already have Milk and Eggs on the shopping list."),
+        ("bread and milk", "I added Bread to the shopping list. You already had Milk on the list."),
+    ],
+)
+def test_english_items_already_in_the_list(fw, said, reply):
+    fw.add_open_task(101, "Milk")
+    fw.add_open_task(102, "Eggs")
+    assert speech(lambda_handler(intent("AddItemIntent", item=said, locale="en-US"))) == reply
+
+
 def test_english_errors(fw, monkeypatch):
     fw.reject_texts = {"Bread"}
     response = lambda_handler(intent("AddItemIntent", item="milk, bread and eggs", locale="en-US"))
@@ -140,6 +154,35 @@ def test_a_new_category_is_confirmed_as_new(fw):
     response = lambda_handler(intent("AddItemIntent", item="candele nella categoria regali", locale=IT))
     assert speech(response) == ("Ho aggiunto Candele alla lista della spesa, nella nuova categoria Regali.")
     assert [c["name"] for c in fw.created_categories] == ["Regali"]
+
+
+@pytest.mark.parametrize(
+    ("said", "reply"),
+    [
+        ("latte", "Latte è già nella lista della spesa."),
+        ("latte e uova", "Latte e Uova sono già nella lista della spesa."),
+        ("pane e latte", "Ho aggiunto Pane alla lista della spesa. Latte era già nella lista."),
+        (
+            "pane, latte e uova",
+            "Ho aggiunto Pane alla lista della spesa. Latte e Uova erano già nella lista.",
+        ),
+        (
+            "sapone e latte nella categoria casa",
+            "Ho aggiunto Sapone alla lista della spesa, nella categoria Casa. Latte era già nella lista.",
+        ),
+    ],
+)
+def test_items_already_in_the_list_are_named(fw, said, reply):
+    fw.add_open_task(101, "Latte")
+    fw.add_open_task(102, "Uova")
+    assert speech(lambda_handler(intent("AddItemIntent", item=said, locale=IT))) == reply
+
+
+def test_an_item_already_in_a_named_list(fw, monkeypatch):
+    monkeypatch.setenv("FW_LIST_NAME", "Spesa settimanale")
+    fw.add_open_task(101, "Latte", list_id="taskList/42_1")
+    response = lambda_handler(intent("AddItemIntent", item="latte", locale=IT))
+    assert speech(response) == "Latte è già nella lista Spesa settimanale."
 
 
 def test_every_request_starts_a_fresh_familywall_session(fw):

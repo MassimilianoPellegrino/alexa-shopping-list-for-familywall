@@ -6,7 +6,6 @@ import os
 import pytest
 
 import lambda_function
-from tests.fake_familywall import _task
 
 
 def test_list_prints_every_list(fw, capsys):
@@ -24,8 +23,7 @@ def test_items_prints_what_is_still_to_buy(fw, capsys):
         ("Call the plumber", None, "taskList/42_3"),
     ]
     for n, (text, category, list_id) in enumerate(open_items, start=101):
-        task = _task(n, text, category, "2026-12-01T10:00:00.000Z", list_id)
-        fw.tasks.append(fw._touch({**task, "complete": "false"}))
+        fw.add_open_task(n, text, category, list_id)
     assert lambda_function.main(["items"]) == 0
     assert capsys.readouterr().out.splitlines() == [
         "Extra soft kitchen paper, large pack  Casa",
@@ -66,6 +64,12 @@ def test_add_with_a_category(fw, capsys):
 def test_add_in_another_language(fw, capsys):
     assert lambda_function.main(["add", "burro nella categoria formaggi", "it-IT"]) == 0
     assert "Category: Latte & Formaggi" in capsys.readouterr().out
+
+
+def test_add_says_what_was_already_there(fw, capsys):
+    lambda_function.main(["add", "soap"])
+    assert lambda_function.main(["add", "soap and milk"]) == 0
+    assert "['Milk']\nAlready in the list: ['Soap']" in capsys.readouterr().out
 
 
 def test_move_changes_the_category_of_an_item(fw, capsys):
@@ -146,8 +150,8 @@ def test_delete_leaves_items_already_bought_alone(fw, capsys, monkeypatch):
 
 
 def test_delete_stops_when_two_items_have_the_same_name(fw, capsys, monkeypatch):
-    lambda_function.main(["add", "soap"])
-    lambda_function.main(["add", "soap"])
+    fw.add_open_task(101, "Soap")
+    fw.add_open_task(102, "Soap")
     _answer(monkeypatch, "y\n")
     assert lambda_function.main(["delete", "soap"]) == 1
     assert "Not deleted: 2 items to buy are called 'soap'" in capsys.readouterr().err
