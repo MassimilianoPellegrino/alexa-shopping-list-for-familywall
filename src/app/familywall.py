@@ -36,12 +36,14 @@ NEW_CATEGORY_EMOJI = "\U0001f3f7\ufe0f"  # label, the app's default for a new ca
 class FamilyWallError(Exception):
     """FamilyWall refused a call or could not be reached.
 
-    add_items() fills `added` with the items created before the failure.
+    add_items() fills `added` with the items created before the failure, and
+    `already_there` with those that were in the list from the start.
     """
 
     def __init__(self, *args: object) -> None:
         super().__init__(*args)
         self.added: list[str] = []
+        self.already_there: list[str] = []
 
 
 class SessionExpired(FamilyWallError):
@@ -495,21 +497,35 @@ def add_items(items: list[str], locale: str, category: str | None = None) -> Add
     it, or to a new one if none does. Without, each item goes where the family
     put it last time, or else to the category FamilyWall's catalogue suggests,
     if any (as when typing it in the app).
-    If one item fails, the exception carries the ones already added (exc.added).
+    If one item fails, the exception says which ones were added or already there.
     """
     target = resolve_list()
     result = AddResult(added=[], list_name=target.name)
-    family = _family_id(target.id)
-
     tasks = _known_tasks()
     to_buy = {categories.normalize(str(t.get("text") or "")) for t in _still_open(tasks, target.id)} - {""}
     result.already_there = [text for text in items if categories.normalize(text) in to_buy]
-    items = [text for text in items if text not in result.already_there]
+    missing = [text for text in items if text not in result.already_there]
     if result.already_there:
-        log.info("%d already in the list, %d to add", len(result.already_there), len(items))
-    if not items:
-        return result  # before the category: it would be created for nothing
+        log.info("%d already in the list, %d to add", len(result.already_there), len(missing))
+    if missing:  # if not, a new category would be created for nothing
+        try:
+            _add_missing(missing, target, tasks, result, locale, category)
+        except FamilyWallError as exc:
+            exc.added, exc.already_there = result.added, result.already_there
+            raise
+    return result
 
+
+def _add_missing(
+    items: list[str],
+    target: TargetList,
+    tasks: list[dict[str, Any]],
+    result: AddResult,
+    locale: str,
+    category: str | None,
+) -> None:
+    """Create the items, filling in `result` along the way: it stays true if one fails."""
+    family = _family_id(target.id)
     chosen_id = ""
     history: dict[str, str] = {}
     if target.shopping and category:
@@ -532,21 +548,16 @@ def add_items(items: list[str], locale: str, category: str | None = None) -> Add
         if not category_id and target.shopping and not category:
             number = categories.lookup(_suggestion_table(locale), text)
             category_id = "taskCategory/%s_%s" % (family, number) if number else ""
-        try:
-            # The same fields FamilyWall's web app sends when adding an item
-            _call(
-                "taskcreate2",
-                {
-                    "taskListId": target.id,
-                    "text": text,
-                    "taskCategoryId": category_id,
-                    "dueDate": "$empty",
-                    "picture": "$empty",
-                    "assignee": "$empty",
-                },
-            )
-        except FamilyWallError as exc:
-            exc.added = result.added
-            raise
+        # The same fields FamilyWall's web app sends when adding an item
+        _call(
+            "taskcreate2",
+            {
+                "taskListId": target.id,
+                "text": text,
+                "taskCategoryId": category_id,
+                "dueDate": "$empty",
+                "picture": "$empty",
+                "assignee": "$empty",
+            },
+        )
         result.added.append(text)
-    return result

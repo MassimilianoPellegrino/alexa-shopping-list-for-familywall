@@ -90,14 +90,18 @@ def _done(text: str, lang: Language, conversation: bool) -> Response:
     return reply(text)
 
 
+def _also_there(items: list[str], lang: Language) -> str:
+    """The sentence that names the items already in the list, after another one."""
+    return " " + lang.also_there[len(items) > 1].format(items=join_items(items, lang)) if items else ""
+
+
 def _outcome(result: familywall.AddResult, lang: Language) -> str:
     """What was added and where, and what was already in the list."""
     name = None if result.list_name is None else say_name(result.list_name, lang)
-    there = join_items(result.already_there, lang)
-    several = len(result.already_there) > 1
     if not result.added:
         where = lang.in_shopping_list if name is None else lang.in_named_list.format(name=name)
-        return lang.already_there[several].format(items=there, where=where)
+        template = lang.already_there[len(result.already_there) > 1]
+        return template.format(items=join_items(result.already_there, lang), where=where)
 
     where = lang.to_shopping_list if name is None else lang.to_named_list.format(name=name)
     added = join_items(result.added, lang)
@@ -106,9 +110,7 @@ def _outcome(result: familywall.AddResult, lang: Language) -> str:
     else:
         template = lang.added_in_new_category if result.category_created else lang.added_in_category
         text = template.format(items=added, where=where, category=say_name(result.category, lang))
-    if there:
-        text += " " + lang.also_there[several].format(items=there)
-    return text
+    return text + _also_there(result.already_there, lang)
 
 
 def _handle_add(intent: dict[str, Any], locale: str | None, lang: Language, conversation: bool) -> Response:
@@ -124,8 +126,11 @@ def _handle_add(intent: dict[str, Any], locale: str | None, lang: Language, conv
     except familywall.FamilyWallError as exc:
         log.exception("FamilyWall error")
         if exc.added:
-            return reply(lang.partly_added.format(items=join_items(exc.added, lang)))
-        return reply(lang.not_added.format(items=join_items(items, lang)))
+            text = lang.partly_added.format(items=join_items(exc.added, lang))
+        else:
+            failed = [item for item in items if item not in exc.already_there]
+            text = lang.not_added.format(items=join_items(failed, lang))
+        return reply(text + _also_there(exc.already_there, lang))
 
     return _done(_outcome(result, lang), lang, conversation)
 

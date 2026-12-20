@@ -211,6 +211,36 @@ def test_a_partial_failure_says_what_was_added(fw):
     assert fw.created == [("taskList/42_2", "Latte")]
 
 
+@pytest.mark.parametrize(
+    ("said", "reply"),
+    [
+        (
+            "pane e latte",
+            "Non sono riuscito ad aggiungere Pane. Riprova tra poco. Latte era già nella lista.",
+        ),
+        (
+            "sapone, pane e latte",
+            "Ho aggiunto solo Sapone, poi Family Wall ha dato errore. Latte era già nella lista.",
+        ),
+    ],
+)
+def test_a_failure_does_not_blame_items_already_in_the_list(fw, said, reply):
+    fw.add_open_task(101, "Latte")
+    fw.reject_texts = {"Pane"}
+    assert speech(lambda_handler(intent("AddItemIntent", item=said, locale=IT))) == reply
+
+
+def test_when_the_category_fails_items_already_in_the_list_are_still_told_apart(fw):
+    fw.add_open_task(101, "Milk")
+    fw.http_errors["taskcategorysync"] = 502
+    response = lambda_handler(
+        intent("AddItemIntent", item="bread and milk to the dairy category", locale="en-US")
+    )
+    assert speech(response) == (
+        "I couldn't add Bread. Please try again in a moment. You already had Milk on the list."
+    )
+
+
 # -- a conversation opened with "open family wall" ----------------------------
 
 
