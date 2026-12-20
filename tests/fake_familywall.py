@@ -309,6 +309,15 @@ class FakeFamilyWall:
                 return
             self._touch(task)["taskCategoryId"] = form.get("taskCategoryId")
             self._json(req, _ok({}))
+        elif endpoint == "metadelete":
+            meta_id = form.get("id.0")
+            if meta_id not in [t["metaId"] for t in self.tasks]:
+                self._json(req, _rejected("unknown object"))
+                return
+            self.tasks = [t for t in self.tasks if t["metaId"] != meta_id]
+            self.version += 1
+            self.deleted.append((self.version, meta_id))
+            self._json(req, _ok("true"))
         else:
             self._json(req, _rejected("unknown call %s" % endpoint))
 

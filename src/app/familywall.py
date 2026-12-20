@@ -369,18 +369,23 @@ def get_open_items() -> list[tuple[str, str]]:
     return sorted(items, key=lambda item: (not item[1], item[1].lower(), item[0].lower()))
 
 
-def move_item(name: str, category: str, locale: str) -> tuple[str, str]:
-    """Move an item still to buy to an existing category.
-
-    The item is found by its whole name, ignoring case, accents and punctuation.
-    Unlike add_items(), an unknown category is an error and is never created: a
-    typo must not leave a new category behind.
-    Returns the item and the category as named in FamilyWall.
-    """
+def _open_tasks_named(name: str) -> list[dict[str, Any]]:
+    """The items still to buy with this whole name, ignoring case, accents and punctuation."""
     wanted = categories.normalize(name)
     tasks = [task for task in _open_tasks() if categories.normalize(str(task.get("text") or "")) == wanted]
     if not wanted or not tasks:
         raise FamilyWallError("no item to buy is called '%s'" % name)
+    return tasks
+
+
+def move_item(name: str, category: str, locale: str) -> tuple[str, str]:
+    """Move an item still to buy to an existing category.
+
+    Unlike add_items(), an unknown category is an error and is never created: a
+    typo must not leave a new category behind.
+    Returns the item and the category as named in FamilyWall.
+    """
+    tasks = _open_tasks_named(name)
     chosen = categories.best_match(category, get_categories(locale))
     if chosen is None:
         raise FamilyWallError("no category matches '%s' (%s)" % (category, locale))
@@ -388,6 +393,21 @@ def move_item(name: str, category: str, locale: str) -> tuple[str, str]:
         # What FamilyWall's web app sends when an item is dragged onto a category
         _call("taskmove", {"taskId": str(task["metaId"]), "taskCategoryId": chosen.id})
     return str(tasks[0]["text"]), chosen.name
+
+
+def find_item(name: str) -> tuple[str, str]:
+    """The only item still to buy with this name, as (ID, name in FamilyWall)."""
+    tasks = _open_tasks_named(name)
+    if len(tasks) > 1:
+        raise FamilyWallError("%d items to buy are called '%s'" % (len(tasks), name))
+    return str(tasks[0]["metaId"]), str(tasks[0]["text"])
+
+
+def delete_item(item_id: str) -> None:
+    """Delete an item for good, unlike ticking it off, which keeps it among the past items."""
+    # What FamilyWall's web app sends when an item is deleted
+    if str(_call("metadelete", {"id.0": item_id})).lower() != "true":
+        raise FamilyWallError("FamilyWall did not confirm the deletion")
 
 
 def _history(locale: str) -> dict[str, str]:

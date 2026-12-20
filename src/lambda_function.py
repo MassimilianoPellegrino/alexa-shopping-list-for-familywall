@@ -23,6 +23,7 @@ see scripts/pull_env.py):
   python src/lambda_function.py add "soap to the household category"
   python src/lambda_function.py add "latte, pane e uova" it-IT
   python src/lambda_function.py move "soap" "household" [LOCALE]
+  python src/lambda_function.py delete "soap"
 LOCALE is an Alexa locale, en-US by default.
 """
 
@@ -60,6 +61,14 @@ def _load_dotenv(path: str) -> None:
         pass
 
 
+def _confirmed(question: str) -> bool:
+    """Ask on the terminal. Anything but "y" is a no, and so is having no one to ask."""
+    try:
+        return input(question + " [y/N] ").strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
+
+
 def main(argv: list[str]) -> int:
     command = argv[0] if argv else ""
     if command == "list":
@@ -94,6 +103,18 @@ def main(argv: list[str]) -> int:
             print("Not moved: %s" % exc, file=sys.stderr)
             return 1
         print("Moved '%s' to '%s'" % (item, moved_to))
+        return 0
+    if command == "delete" and len(argv) > 1:
+        try:
+            item_id, item = familywall.find_item(argv[1])
+            if not _confirmed("Delete '%s' for good?" % item):
+                print("Nothing deleted")
+                return 1
+            familywall.delete_item(item_id)
+        except familywall.FamilyWallError as exc:
+            print("Not deleted: %s" % exc, file=sys.stderr)
+            return 1
+        print("Deleted '%s'" % item)
         return 0
     print(__doc__)
     return 1 if command else 0

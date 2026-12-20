@@ -1,6 +1,9 @@
 """The command line used for local testing, against the fake server."""
 
+import io
 import os
+
+import pytest
 
 import lambda_function
 from tests.fake_familywall import _task
@@ -80,6 +83,55 @@ def test_move_in_another_language(fw, capsys):
 def test_a_move_that_finds_nothing_says_why(fw, capsys):
     assert lambda_function.main(["move", "soap", "household"]) == 1
     assert "Not moved: no item to buy is called 'soap'" in capsys.readouterr().err
+
+
+def _answer(monkeypatch, text):
+    monkeypatch.setattr("sys.stdin", io.StringIO(text))
+
+
+def test_delete_removes_only_the_named_item(fw, capsys, monkeypatch):
+    lambda_function.main(["add", "soap and milk"])
+    _answer(monkeypatch, "y\n")
+    assert lambda_function.main(["delete", "soap"]) == 0
+    out = capsys.readouterr().out
+    assert "Delete 'Soap' for good?" in out and "Deleted 'Soap'" in out
+    lambda_function.main(["items"])
+    assert capsys.readouterr().out.split() == ["Milk", "Dairy", "&", "Eggs"]
+
+
+@pytest.mark.parametrize("answer", ["\n", "n\n", "soap\n", ""])  # "": nobody at the terminal
+def test_delete_needs_a_yes(fw, capsys, monkeypatch, answer):
+    lambda_function.main(["add", "soap"])
+    _answer(monkeypatch, answer)
+    assert lambda_function.main(["delete", "soap"]) == 1
+    assert "Nothing deleted" in capsys.readouterr().out
+    assert fw.calls_to("metadelete") == []
+
+
+def test_delete_leaves_items_already_bought_alone(fw, capsys, monkeypatch):
+    """They tell the skill which category an item goes to."""
+    _answer(monkeypatch, "y\n")
+    assert lambda_function.main(["delete", "Candeline"]) == 1
+    assert "Not deleted: no item to buy is called 'Candeline'" in capsys.readouterr().err
+    assert fw.calls_to("metadelete") == []
+
+
+def test_delete_stops_when_two_items_have_the_same_name(fw, capsys, monkeypatch):
+    lambda_function.main(["add", "soap"])
+    lambda_function.main(["add", "soap"])
+    _answer(monkeypatch, "y\n")
+    assert lambda_function.main(["delete", "soap"]) == 1
+    assert "Not deleted: 2 items to buy are called 'soap'" in capsys.readouterr().err
+    assert fw.calls_to("metadelete") == []
+
+
+def test_delete_does_not_claim_a_deletion_that_did_not_happen(fw, capsys, monkeypatch):
+    lambda_function.main(["add", "soap"])
+    fw.odd_answers["metadelete"] = "false"
+    _answer(monkeypatch, "y\n")
+    assert lambda_function.main(["delete", "soap"]) == 1
+    captured = capsys.readouterr()
+    assert "did not confirm" in captured.err and "Deleted" not in captured.out
 
 
 def test_no_command_prints_the_usage(capsys):
