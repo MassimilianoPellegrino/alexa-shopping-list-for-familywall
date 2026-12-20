@@ -378,6 +378,7 @@ python src/lambda_function.py items                             # what is still 
 python src/lambda_function.py categories                        # the categories that can be named
 python src/lambda_function.py add "milk, bread and eggs"        # really adds the items
 python src/lambda_function.py add "latte, pane e uova" it-IT    # the same, in Italian
+python src/lambda_function.py move "soap" "household"           # moves an item still to buy to a category
 ```
 
 Without a locale, the commands use English (`en-US`), as does a request whose

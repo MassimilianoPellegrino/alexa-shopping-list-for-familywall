@@ -302,6 +302,13 @@ class FakeFamilyWall:
             )
             self.tasks.append(task)
             self._json(req, _ok(task))
+        elif endpoint == "taskmove":
+            task = next((t for t in self.tasks if t["metaId"] == form.get("taskId")), None)
+            if task is None:
+                self._json(req, _rejected("unknown task"))
+                return
+            self._touch(task)["taskCategoryId"] = form.get("taskCategoryId")
+            self._json(req, _ok({}))
         else:
             self._json(req, _rejected("unknown call %s" % endpoint))
 

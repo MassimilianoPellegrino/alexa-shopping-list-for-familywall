@@ -22,6 +22,7 @@ see scripts/pull_env.py):
   python src/lambda_function.py add "milk, bread and eggs" [LOCALE]
   python src/lambda_function.py add "soap to the household category"
   python src/lambda_function.py add "latte, pane e uova" it-IT
+  python src/lambda_function.py move "soap" "household" [LOCALE]
 LOCALE is an Alexa locale, en-US by default.
 """
 
@@ -84,6 +85,15 @@ def main(argv: list[str]) -> int:
         print("Added to '%s': %s" % (result.list_name or "the shopping list", result.added))
         if result.category:
             print("Category: %s%s" % (result.category, " (new)" if result.category_created else ""))
+        return 0
+    if command == "move" and len(argv) > 2:
+        locale = argv[3] if len(argv) > 3 else DEFAULT_LOCALE
+        try:
+            item, moved_to = familywall.move_item(argv[1], argv[2], familywall_locale(locale))
+        except familywall.FamilyWallError as exc:
+            print("Not moved: %s" % exc, file=sys.stderr)
+            return 1
+        print("Moved '%s' to '%s'" % (item, moved_to))
         return 0
     print(__doc__)
     return 1 if command else 0

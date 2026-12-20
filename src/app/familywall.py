@@ -345,20 +345,49 @@ def get_categories(locale: str) -> list[Category]:
     return cats
 
 
+def _open_tasks() -> list[dict[str, Any]]:
+    """The tasks of the target list that are not ticked off yet."""
+    list_id = resolve_list().id
+    return [
+        task
+        for task in _state.tasks.refresh()
+        if task.get("taskListId") == list_id and str(task.get("complete")).lower() != "true"
+    ]
+
+
 def get_open_items() -> list[tuple[str, str]]:
     """The items still to buy in the target list, as (name, category name).
 
     The category name is empty for an item without one. Sorted by category,
     with the uncategorized items last.
     """
-    list_id = resolve_list().id
     names = {str(cat["metaId"]): str(cat.get("name") or "") for cat in _state.categories.refresh()}
     items = [
         (str(task.get("text") or ""), names.get(str(task.get("taskCategoryId") or ""), ""))
-        for task in _state.tasks.refresh()
-        if task.get("taskListId") == list_id and str(task.get("complete")).lower() != "true"
+        for task in _open_tasks()
     ]
     return sorted(items, key=lambda item: (not item[1], item[1].lower(), item[0].lower()))
+
+
+def move_item(name: str, category: str, locale: str) -> tuple[str, str]:
+    """Move an item still to buy to an existing category.
+
+    The item is found by its whole name, ignoring case, accents and punctuation.
+    Unlike add_items(), an unknown category is an error and is never created: a
+    typo must not leave a new category behind.
+    Returns the item and the category as named in FamilyWall.
+    """
+    wanted = categories.normalize(name)
+    tasks = [task for task in _open_tasks() if categories.normalize(str(task.get("text") or "")) == wanted]
+    if not wanted or not tasks:
+        raise FamilyWallError("no item to buy is called '%s'" % name)
+    chosen = categories.best_match(category, get_categories(locale))
+    if chosen is None:
+        raise FamilyWallError("no category matches '%s' (%s)" % (category, locale))
+    for task in tasks:
+        # What FamilyWall's web app sends when an item is dragged onto a category
+        _call("taskmove", {"taskId": str(task["metaId"]), "taskCategoryId": chosen.id})
+    return str(tasks[0]["text"]), chosen.name
 
 
 def _history(locale: str) -> dict[str, str]:

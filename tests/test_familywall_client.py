@@ -363,6 +363,38 @@ def test_without_past_items_the_catalogue_still_works(fw):
     assert fw.task_categories == {"Candeline": "", "Mela": "taskCategory/42_400"}
 
 
+# -- moving an item to another category ------------------------------------
+
+
+def test_a_moved_item_changes_category_and_nothing_else(fw):
+    client.add_items(["Soap", "Milk"], "en_US")
+    assert client.move_item("soap", "household", "en_US") == ("Soap", "Household")
+    ((_, form, _, _),) = fw.calls_to("taskmove")
+    assert set(form) == {"taskId", "taskCategoryId", "partnerScope"}
+    assert client.get_open_items() == [("Milk", "Dairy & Eggs"), ("Soap", "Household")]
+
+
+def test_a_moved_item_goes_there_next_time(fw):
+    client.add_items(["Soap"], "en_US", category="Dairy")
+    client.move_item("Soap", "household", "en_US")
+    client.add_items(["Soap"], "en_US")
+    assert fw.task_categories["Soap"] == "taskCategory/42_316"
+
+
+def test_an_item_already_bought_is_not_moved(fw):
+    with pytest.raises(client.FamilyWallError, match="no item to buy is called 'Candeline'"):
+        client.move_item("Candeline", "Casa", IT)
+    assert fw.calls_to("taskmove") == []
+
+
+def test_moving_never_creates_a_category(fw):
+    client.add_items(["Soap"], "en_US")
+    with pytest.raises(client.FamilyWallError, match="no category matches 'gifts'"):
+        client.move_item("Soap", "gifts", "en_US")
+    assert fw.created_categories == []
+    assert fw.calls_to("taskmove") == []
+
+
 # -- the category the user asks for ---------------------------------------
 
 

@@ -65,6 +65,23 @@ def test_add_in_another_language(fw, capsys):
     assert "Category: Latte & Formaggi" in capsys.readouterr().out
 
 
+def test_move_changes_the_category_of_an_item(fw, capsys):
+    lambda_function.main(["add", "soap"])
+    assert lambda_function.main(["move", "soap", "household"]) == 0
+    assert "Moved 'Soap' to 'Household'" in capsys.readouterr().out
+
+
+def test_move_in_another_language(fw, capsys):
+    lambda_function.main(["add", "sapone", "it-IT"])
+    assert lambda_function.main(["move", "sapone", "pulizie", "it-IT"]) == 0
+    assert "Moved 'Sapone' to 'Casa'" in capsys.readouterr().out
+
+
+def test_a_move_that_finds_nothing_says_why(fw, capsys):
+    assert lambda_function.main(["move", "soap", "household"]) == 1
+    assert "Not moved: no item to buy is called 'soap'" in capsys.readouterr().err
+
+
 def test_no_command_prints_the_usage(capsys):
     assert lambda_function.main([]) == 0
     assert "Command line usage" in capsys.readouterr().out
