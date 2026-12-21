@@ -101,12 +101,14 @@ sequenceDiagram
   categories (*"cleaning"* → *Household*, *"drinks"* → *Beverages*). Only when
   nothing matches is a new category created, and Alexa says so (*"in the new Gifts
   category"*).
-- **One sentence or a conversation.** *"Alexa, ask family wall to add milk"* adds
-  and ends. *"Alexa, open family wall"* opens a conversation: after each addition
-  Alexa asks *"Anything else?"* (*"Vuoi aggiungere altro?"*) and keeps listening,
-  so the next *"add bread"* needs neither *Alexa* nor the skill's name, until the
-  user says *no* or *stop*. Answering *"yes, add bread"* (*"sì, aggiungi pane"*)
-  adds the bread at once.
+- **One sentence or a conversation.** *"Alexa, ask family wall to add milk"* or
+  *"Alexa, open family wall and add milk"* (*"Alexa, avvia family wall e aggiungi
+  latte"*) adds and ends. With several items, say *and* (*e*) clearly: if Alexa
+  misses it, two items arrive as one. *"Alexa, open family wall"* opens a
+  conversation: after each addition Alexa asks *"Anything else?"* (*"Vuoi
+  aggiungere altro?"*) and keeps listening, so the next *"add bread"* needs
+  neither *Alexa* nor the skill's name, until the user says *no* or *stop*.
+  Answering *"yes, add bread"* (*"sì, aggiungi pane"*) adds the bread at once.
 - **Honest replies.** Wrong credentials, FamilyWall being down and partial failures
   each get their own spoken message (*"I only added Milk, then Family Wall returned
   an error."*).
@@ -408,7 +410,8 @@ FamilyWall password in plain text: see [Security](#security).
   `languages.py`, an interaction model and synonyms.
 - **The skill must be named.** Since July 2024 Alexa no longer lets skills receive
   what is said to Alexa's own shopping list, so a sentence must mention the skill
-  (*"ask family wall…"*, *"chiedi a family wall…"*) or open it first.
+  (*"ask family wall…"*, *"open family wall and…"*, *"chiedi a family wall…"*,
+  *"avvia family wall e…"*) or open it first.
 - **One-way.** The skill adds items; it does not read the list or remove items.
 - **Categories are for shopping lists.** On a list of another type items are added
   without a category.
