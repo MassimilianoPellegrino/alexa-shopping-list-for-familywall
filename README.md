@@ -205,7 +205,7 @@ views show who really wrote each line.
 
 GitHub Actions runs lint, formatting check, type check, template validation and tests
 on every pull request, again at each push to it, and on every push to `main`, except
-when only documentation changes (Markdown files and the license). Changes reach
+one that only changes documentation (Markdown files and the license). Changes reach
 `main` through pull requests, so they are checked before the merge. A push to
 `main`, such as a merge, then deploys, only if they pass and only if
 something in `src/` (or the workflow itself) changed since the last successful run
@@ -310,8 +310,9 @@ update this function:
 ```
 
 Then, in the fork's **Settings → Secrets and variables → Actions**, add the variables
-`AWS_REGION` and `LAMBDA_FUNCTION_NAME` and that user's access key as the secrets
-`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. To change settings later, run
+`AWS_REGION` and `LAMBDA_FUNCTION_NAME`. In **Settings → Environments**, create
+`production`, allow only the `main` branch to deploy to it, and add that user's access
+key as its secrets `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. To change settings later, run
 `sam deploy --guided` again, or edit the function's environment variables in the
 Lambda console.
 
@@ -347,7 +348,7 @@ If `ALEXA_SKILL_ID` or `ALEXA_USER_IDS` is missing, the skill rejects every requ
   this skill: the Lambda's resource policy names the skill ID, and the code checks it
   again. There is no public URL.
 - **Secrets stay out of the repository.** Credentials live in the Lambda's
-  environment and in GitHub encrypted secrets; `.env`, `samconfig.toml` and SAM's
+  environment, the deploy key in a GitHub environment that only `main` can use; `.env`, `samconfig.toml` and SAM's
   build folder are git-ignored, and the password is a `NoEcho` template parameter.
 - **Supply chain.** Every GitHub Action and pre-commit hook is pinned to a full
   commit SHA, and the repository rejects actions that are not; Dependabot proposes
