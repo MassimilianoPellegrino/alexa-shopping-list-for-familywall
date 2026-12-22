@@ -195,7 +195,8 @@ spacing or line breaks. After `pre-commit install`, every `git commit` formats a
 fixes the files being committed, and also checks for trailing whitespace, broken
 YAML, JSON or TOML, large files and keys pasted by mistake (see
 `.pre-commit-config.yaml`). If a hook changes a file, the commit stops: look at the
-change, `git add` it and commit again. CI checks the formatting too. The commit
+change, `git add` it and commit again. CI checks the formatting too. Commits made
+directly on `main` are refused: work on a branch and open a pull request. The commit
 that first formatted the code is listed in `.git-blame-ignore-revs`, so blame
 views show who really wrote each line.
 
@@ -203,7 +204,8 @@ views show who really wrote each line.
 
 GitHub Actions runs lint, formatting check, type check, template validation and tests on every push
 and pull request, except those that change only documentation (Markdown files and
-the license). A push to `main` then deploys, only if they pass and only if
+the license). Changes reach `main` through pull requests, so they are checked before
+the merge. A push to `main`, such as a merge, then deploys, only if they pass and only if
 something in `src/` (or the workflow itself) changed since the last successful run
 on `main`: a commit that touches only tests leaves the Lambda alone, and after a
 failed deploy the next push deploys again what never reached the Lambda. The deploy zips `src/` and uploads it with
