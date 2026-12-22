@@ -124,6 +124,7 @@ sequenceDiagram
 |---|---|
 | Raw Alexa JSON, no ASK SDK | One intent and a few built-ins don't need a framework; the request and response formats stay visible in the code. |
 | Standard library only | Smaller deploy package, faster cold start, no supply chain to maintain. |
+| The web app's calls, not FamilyWall's MCP server | FamilyWall's [MCP server](https://support.familywall.com/en/support/solutions/articles/47001308120-use-familywall-in-your-ai-assistant) adds items and picks their category, but the category can't be named (*"to the household category"*), and someone has to sign in again every 90 days, or the skill stops working. |
 | A cookie jar for every FamilyWall cookie | FamilyWall sits behind an AWS load balancer that routes requests by its `AWSALB` cookie: only the node that handled the login knows the session. |
 | A fresh session on every request | Alexa requests are minutes or days apart; a clean login is simpler and more predictable than reviving an old session. The resolved list ID is still cached while the Lambda is warm. |
 | Past items and categories synced, not refetched | The family's whole history is a few hundred kilobytes. A warm Lambda keeps it and asks FamilyWall only for what changed since its last sync token, like the app does. |
