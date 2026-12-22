@@ -202,10 +202,11 @@ views show who really wrote each line.
 
 ## CI/CD
 
-GitHub Actions runs lint, formatting check, type check, template validation and tests on every push
-and pull request, except those that change only documentation (Markdown files and
-the license). Changes reach `main` through pull requests, so they are checked before
-the merge. A push to `main`, such as a merge, then deploys, only if they pass and only if
+GitHub Actions runs lint, formatting check, type check, template validation and tests
+on every pull request, again at each push to it, and on every push to `main`, except
+when only documentation changes (Markdown files and the license). Changes reach
+`main` through pull requests, so they are checked before the merge. A push to
+`main`, such as a merge, then deploys, only if they pass and only if
 something in `src/` (or the workflow itself) changed since the last successful run
 on `main`: a commit that touches only tests leaves the Lambda alone, and after a
 failed deploy the next push deploys again what never reached the Lambda. The deploy zips `src/` and uploads it with

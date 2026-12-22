@@ -1,7 +1,8 @@
 name: Test and deploy
 
-# Lint, type check and tests run on every push and pull request, except those
-# that change only documentation (Markdown files and the license).
+# Lint, type check and tests run on every pull request, again at each push to it,
+# and on every push to main, except when only documentation changes (Markdown
+# files and the license). A push to a branch without a pull request runs nothing.
 # A push to main deploys only if the tests pass and a file that goes into the
 # Lambda changed since the last successful run on main. A manual run from the
 # Actions tab on main always deploys.
@@ -14,7 +15,7 @@ name: Test and deploy
 # in a fresh fork, the workflow only runs the checks.
 on:
   push:
-    branches-ignore: [badges]
+    branches: [main]
     paths-ignore: ["**.md", "LICENSE"]
   pull_request:
     paths-ignore: ["**.md", "LICENSE"]
