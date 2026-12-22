@@ -7,7 +7,7 @@
 ![mypy: strict](https://img.shields.io/badge/mypy-strict-informational)
 ![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)
 
-An Alexa skill that adds items to a [FamilyWall](https://www.familywall.com) shopping list by voice.
+An unofficial Alexa skill that adds items to a [FamilyWall](https://www.familywall.com) shopping list by voice.
 
 You say *"Alexa, ask family wall to add milk, bread and eggs"* to an Echo, and a
 few moments later **Milk**, **Bread** and **Eggs** appear as three separate items
