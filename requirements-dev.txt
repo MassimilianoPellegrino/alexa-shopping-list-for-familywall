@@ -1,8 +1,8 @@
 # Development and CI tools only: the Lambda itself has no dependencies.
 aws-sam-translator==1.118.0
-cfn-lint==1.63.0
-mypy==2.4.1
+cfn-lint==1.64.0
+mypy==2.5.0
 pre-commit==4.7.0
 pytest==9.2.0
 pytest-cov==7.1.0
-ruff==0.17.7
+ruff==0.17.8
