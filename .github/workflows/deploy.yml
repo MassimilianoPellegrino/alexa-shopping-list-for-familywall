@@ -1,24 +1,26 @@
 name: Test and deploy
 
 # Lint, type check and tests run on every pull request, again at each push to it,
-# and on every push to main, except when only documentation changes (Markdown
-# files and the license). A push to a branch without a pull request runs nothing.
+# and on every push to main, except one that only changes documentation (Markdown
+# files and the license). Pull requests have no such exception: main requires the
+# `test` check, and a skipped workflow would leave it pending forever.
+# A push to a branch without a pull request runs nothing.
 # A push to main deploys only if the tests pass and a file that goes into the
 # Lambda changed since the last successful run on main. A manual run from the
 # Actions tab on main always deploys.
 # A push to main also redraws the README's coverage badge on the `badges` branch.
 #
-# Deploying needs, in the repository settings (Settings > Secrets and variables
-# > Actions): the variables AWS_REGION and LAMBDA_FUNCTION_NAME, and the secrets
-# AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY of an IAM user that may only update
-# that function's code (see README). Without LAMBDA_FUNCTION_NAME, for example
+# Deploying needs, in the repository settings: the variables AWS_REGION and
+# LAMBDA_FUNCTION_NAME (Secrets and variables > Actions), and an environment named
+# `production`, open to main only, with the secrets AWS_ACCESS_KEY_ID and
+# AWS_SECRET_ACCESS_KEY of an IAM user that may only update that function's code
+# (see README). Without LAMBDA_FUNCTION_NAME, for example
 # in a fresh fork, the workflow only runs the checks.
 on:
   push:
     branches: [main]
     paths-ignore: ["**.md", "LICENSE"]
   pull_request:
-    paths-ignore: ["**.md", "LICENSE"]
   workflow_dispatch:
 
 # Only the deploy job sees the AWS secrets, and only the badge job may write to
@@ -154,6 +156,7 @@ jobs:
     needs: [test, changes]
     if: needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-latest
+    environment: production # holds the AWS secrets
     concurrency:
       group: deploy-lambda
       cancel-in-progress: false
