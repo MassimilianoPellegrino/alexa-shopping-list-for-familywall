@@ -280,8 +280,8 @@ is allowed yet. Your Alexa user ID is now in the logs:
 aws logs tail /aws/lambda/alexa-shopping-list-for-familywall --since 10m
 ```
 
-The rejected request's line ends with `userId amzn1.ask.account....`: copy that ID
-(it is long, and different for every skill). Run `sam deploy --guided` again: it
+The rejected request's line ends with `userId amzn1.ask.account....)`: copy that ID,
+without the closing parenthesis (it is long, and different for every skill). Run `sam deploy --guided` again: it
 proposes your previous answers, so press Enter to keep them, paste the ID as
 `AlexaUserIds` (several IDs: comma separated), and enter the password again: SAM
 does not save it. Then ask *"ask family wall to add milk"* (*"chiedi a family wall
@@ -323,7 +323,8 @@ delete the `aws-sam-cli-managed-default` stack in the CloudFormation console.
 ## Configuration
 
 Settings are environment variables on the Lambda, never in the code. With the SAM
-template they come from its parameters.
+template they come from its parameters, except `FW_LIST_ID` and `FW_BASE_URL`, which it
+leaves unset.
 
 | Variable | Purpose |
 |---|---|
@@ -339,7 +340,7 @@ If `ALEXA_SKILL_ID` or `ALEXA_USER_IDS` is missing, the skill rejects every requ
 
 ## Security
 
-- **Least privilege everywhere.** The Lambda's execution role can only write its own
+- **Least privilege everywhere.** The Lambda's execution role can only write
   logs; the SAM template creates it that way. The CI deploy uses an IAM user whose
   only permissions are updating this function's code and reading its configuration.
 - **From outside the AWS account, only Alexa can invoke the function**, and only for
