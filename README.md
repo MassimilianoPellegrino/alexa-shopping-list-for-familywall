@@ -7,16 +7,6 @@
 ![mypy: strict](https://img.shields.io/badge/mypy-strict-informational)
 ![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)
 
-> **Unofficial project.** It is not affiliated with, endorsed by or supported by
-> FamilyWall (Family & Co., In Tandem Families) or Amazon. FamilyWall and Alexa are
-> trademarks of their respective owners.
->
-> FamilyWall has no public API: this skill uses the calls of FamilyWall's own web
-> app, and FamilyWall's [Terms of Use](https://www.familywall.com/terms.html)
-> restrict automated access to the service. Read them before deploying. FamilyWall
-> can change those calls at any time, or suspend an account that uses them. Use it
-> only with your own account, at your own risk.
-
 An Alexa skill that adds items to a [FamilyWall](https://www.familywall.com) shopping list by voice.
 
 You say *"Alexa, ask family wall to add milk, bread and eggs"* to an Echo, and a
@@ -29,6 +19,16 @@ The skill speaks English and Italian (*"Alexa, chiedi a family wall di aggiunger
 latte e pane"*); the code and the docs are in English. It is
 self-hosted: you deploy it to your own AWS account, as a private skill on your own
 Alexa account, with your own FamilyWall credentials. See [Deploy your own](#deploy-your-own).
+
+> **Unofficial project.** It is not affiliated with, endorsed by or supported by
+> FamilyWall (Family & Co., In Tandem Families) or Amazon. FamilyWall and Alexa are
+> trademarks of their respective owners.
+>
+> FamilyWall has no public API: this skill uses the calls of FamilyWall's own web
+> app, and FamilyWall's [Terms of Use](https://www.familywall.com/terms.html)
+> restrict automated access to the service. Read them before deploying. FamilyWall
+> can change those calls at any time, or suspend an account that uses them. Use it
+> only with your own account, at your own risk.
 
 ## How it works
 
