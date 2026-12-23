@@ -7,6 +7,11 @@
 ![mypy: strict](https://img.shields.io/badge/mypy-strict-informational)
 ![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)
 
+> [!WARNING]
+> **The skill doesn't work at the moment.** Since 22 December 2026, FamilyWall's private web API
+> has accepted the skill's login but refused access to the lists. The project is on hold until
+> FamilyWall changes this.
+
 An unofficial Alexa skill that adds items to a [FamilyWall](https://www.familywall.com) shopping list by voice.
 
 You say *"Alexa, ask family wall to add milk, bread and eggs"* to an Echo, and a
