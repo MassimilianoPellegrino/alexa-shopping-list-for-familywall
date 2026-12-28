@@ -17,6 +17,7 @@ real "type/<family>_<n>" form. Tasks and categories are served like the real
 sync calls: everything without a syncToken, only the changes with one.
 """
 
+import gzip
 import itertools
 import json
 import threading
@@ -122,6 +123,7 @@ class FakeFamilyWall:
         self.calls = []  # (endpoint, form, headers)
         self.connections = []  # the client address of every API call: one per connection
         self.drop_on = set()  # endpoints that do their work, then close without answering
+        self.cut_on = set()  # endpoints whose compressed answer arrives incomplete
         self.logins = 0
         self.expire_next = 0  # answer the next N authed calls with HTTP 401
         self.expire_on = set()  # endpoints whose next call finds the session expired
@@ -347,11 +349,17 @@ class FakeFamilyWall:
         self._send(req, 200, json.dumps(payload))
 
     def _send(self, req, status, body, content_type="application/json"):
-        if req.path.rsplit("/", 1)[-1] in self.drop_on:
+        endpoint = req.path.rsplit("/", 1)[-1]
+        if endpoint in self.drop_on:
             req.close_connection = True
             return
         data = body.encode("utf-8")
         req.send_response(status)
+        if "gzip" in req.headers.get("Accept-Encoding", ""):
+            data = gzip.compress(data)
+            if endpoint in self.cut_on:
+                data = data[: len(data) // 2]
+            req.send_header("Content-Encoding", "gzip")
         req.send_header("Content-Type", content_type)
         req.send_header("Content-Length", str(len(data)))
         req.end_headers()

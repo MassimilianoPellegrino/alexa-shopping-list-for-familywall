@@ -73,7 +73,7 @@ def test_familywall_unreachable_is_not_a_wrong_password(fw, monkeypatch):
         port = sock.getsockname()[1]
     monkeypatch.setenv("FW_BASE_URL", "http://127.0.0.1:%d" % port)
     with pytest.raises(client.FamilyWallError, match="network error") as caught:
-        client.login()
+        client.add_items(["Latte"], IT)
     assert not isinstance(caught.value, client.AuthFailed)
 
 
@@ -113,6 +113,23 @@ def test_a_session_refused_inside_the_json_counts_as_expired():
         client._unwrap(refused, "taskgettasklists")
 
 
+def test_calls_that_find_the_session_expired_at_the_same_time_log_in_once(fw):
+    client.add_items(["Latte"], IT)
+    fw.tokens.clear()
+    assert client.add_items(["Pane"], IT).added == ["Pane"]
+    assert fw.logins == 2
+
+
+def test_a_login_refused_to_one_call_is_not_tried_again_by_the_others(fw):
+    client.add_items(["Latte"], IT)
+    fw.tokens.clear()
+    fw.password = "changed in the app"
+    with pytest.raises(client.AuthFailed):
+        client.add_items(["Pane"], IT)
+    assert fw.logins == 2
+    assert [text for _, text in fw.created] == ["Latte"]
+
+
 def test_an_html_answer_counts_as_an_expired_session(fw):
     fw.html_next = 1
     assert client.get_lists()
@@ -148,29 +165,34 @@ def test_malformed_answers_raise_familywall_error(body, error):
 # -- the connection --------------------------------------------------------
 
 
-def test_the_calls_of_a_session_share_one_connection(fw):
-    client.add_items(["Latte", "Pane"], IT)
-    assert len(fw.connections) > 2
+def test_calls_made_one_after_the_other_share_a_connection(fw):
+    client.get_lists()
+    client.get_lists()
+    assert len(fw.connections) == 3  # the login too
     assert len(set(fw.connections)) == 1
 
 
+def test_calls_made_at_the_same_time_use_a_connection_each(fw):
+    client.add_items(["Latte", "Pane"], IT)
+    assert len(fw.connections) == 7  # login, four things to read, two items
+    assert len(set(fw.connections)) <= 4
+
+
+def test_a_compressed_answer_that_arrives_incomplete_is_an_error(fw):
+    fw.cut_on.add("taskgettasklists")
+    with pytest.raises(client.FamilyWallError, match="network error on taskgettasklists"):
+        client.get_lists()
+
+
 def test_the_connection_to_familywall_is_encrypted_and_checks_the_certificate():
-    connection = client._connect(urllib.parse.urlsplit(client.DEFAULT_BASE_URL))
+    connection = client._connection(urllib.parse.urlsplit(client.DEFAULT_BASE_URL))
     assert isinstance(connection, http.client.HTTPSConnection)
     assert client._tls.verify_mode == ssl.CERT_REQUIRED
     assert client._tls.check_hostname
 
 
-def test_a_new_session_opens_a_new_connection(fw):
-    """A Lambda may sleep for hours between two requests: the old connection is gone by then."""
-    client.get_lists()
-    client.reset_session()
-    client.get_lists()
-    assert len(set(fw.connections)) == 2
-
-
 def test_a_connection_left_unused_is_replaced(fw, monkeypatch):
-    """The command line waits for the user before it deletes an item."""
+    """The server drops it: a Lambda may sleep for hours between two requests."""
     client.get_lists()
     monkeypatch.setattr(client, "MAX_IDLE", -1)
     client.get_lists()
@@ -283,7 +305,6 @@ def test_suggestions_follow_the_locale(fw):
 
 def test_the_suggestion_catalogue_is_downloaded_once(fw):
     client.add_items(["Latte"], IT)
-    client.reset_session()
     client.add_items(["Pane"], IT)
     assert len(fw.calls_to("taskgettasksuggestionswcat")) == 1
 
@@ -300,8 +321,7 @@ def test_a_list_that_is_not_for_shopping_gets_no_categories(fw, monkeypatch):
     result = client.add_items(["Latte"], IT, category="Frutta")
     assert result.category is None
     assert fw.task_categories == {"Latte": ""}
-    assert not fw.calls_to("taskgettasksuggestionswcat")
-    assert not fw.calls_to("taskcategorysync")
+    assert fw.created_categories == []
 
 
 # -- where the family put an item before ------------------------------------
@@ -338,7 +358,6 @@ def test_past_items_follow_the_locale(fw):
 
 def test_an_item_added_by_voice_is_remembered(fw):
     client.add_items(["Sciarpa"], IT, category="Casa")
-    client.reset_session()
     client.add_items(["Sciarpe"], IT)
     assert fw.task_categories["Sciarpe"] == "taskCategory/42_410"
 
@@ -346,7 +365,6 @@ def test_an_item_added_by_voice_is_remembered(fw):
 def test_only_changes_are_downloaded_after_the_first_time(fw):
     start = fw.version
     client.add_items(["Latte"], IT)
-    client.reset_session()
     client.add_items(["Pane"], IT)
     for endpoint in ("tasksync", "taskcategorysync"):
         first, second = (form for _, form, _ in fw.calls_to(endpoint))

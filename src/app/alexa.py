@@ -142,8 +142,7 @@ def handle(event: Event) -> Response:
     if not is_authorized(event):
         return reply(lang.not_authorized)
 
-    # Don't reuse FamilyWall sessions across Alexa invocations
-    familywall.reset_session()
+    familywall.start_request()
 
     request_type = request.get("type")
     name = request.get("intent", {}).get("name") if request_type == "IntentRequest" else None

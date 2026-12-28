@@ -112,8 +112,8 @@ sequenceDiagram
 - **Honest replies.** Wrong credentials, FamilyWall being down and partial failures
   each get their own spoken message (*"I only added Milk, then Family Wall returned
   an error."*).
-- **Resilient session handling.** Every request starts a fresh FamilyWall session;
-  an expired session is renewed once, transparently.
+- **Resilient session handling.** An expired FamilyWall session is renewed once,
+  transparently.
 - **Fail-closed access control.** Requests are rejected unless both the skill ID and
   the caller's Alexa user ID match the configuration.
 - **No dependencies.** Standard library only: nothing to install on the Lambda.
@@ -126,8 +126,8 @@ sequenceDiagram
 | Standard library only | Smaller deploy package, faster cold start, no supply chain to maintain. |
 | The web app's calls, not FamilyWall's MCP server | FamilyWall's [MCP server](https://support.familywall.com/en/support/solutions/articles/47001308120-use-familywall-in-your-ai-assistant) adds items and picks their category, but the category can't be named (*"to the household category"*), and someone has to sign in again every 90 days, or the skill stops working. |
 | The web app's client identification, read at every login | FamilyWall only gives an access token to a client it knows. The web app's identification is public, in its [configuration script](https://www.familywall.com/config/fiz_config.js): reading it there keeps a copy out of this repository and picks up a new value by itself. Every request still names this skill in its `User-Agent`. |
-| A fresh session on every request | Alexa requests are minutes or days apart; a clean login is simpler and more predictable than reviving an old session. The resolved list ID is still cached while the Lambda is warm. |
-| One connection for all the calls of a request | Adding an item takes several calls, and opening a secure connection takes a good part of the time of each. A call that gets no answer is not repeated: FamilyWall may have carried it out, and the item would be added twice. |
+| One session while the Lambda is warm | The access token lasts a day, much longer than a Lambda stays warm. Requests close together, as in a conversation, log in once; if FamilyWall refuses the token, the skill logs in again. |
+| Reads made at the same time, on connections kept open | Most of a request goes waiting for FamilyWall. Lists, past items, categories and suggestions don't depend on each other, so they are asked for together, on connections opened during the login. Items are still created one by one: if one fails, the reply says which ones were added. A call that gets no answer is not repeated: FamilyWall may have carried it out, and the item would be added twice. |
 | Past items and categories synced, not refetched | The family's whole history is a few hundred kilobytes. A warm Lambda keeps it and asks FamilyWall only for what changed since its last sync token, like the app does. |
 | Categories named with the word *category* / *categoria* only | *"milk in a bottle"* or *"latte in polvere"* must stay an item; only *"to the … category"* / *"nella categoria …"* names a category. |
 | One table per language | Parsing rules and replies for each language live together in `languages.py`; adding a language means one more entry there, an interaction model and its synonyms. |
@@ -355,7 +355,7 @@ If `ALEXA_SKILL_ID` or `ALEXA_USER_IDS` is missing, the skill rejects every requ
   the updates. The deployed code has no third-party packages. Checkouts in CI drop
   the GitHub token once the code is fetched.
 - **FamilyWall's access token is never stored.** It stays in the Lambda's memory, and
-  every request asks for a new one.
+  is gone when AWS shuts the Lambda down.
 - **Logs** contain no credentials or tokens and expire after 90 days.
 
 What to keep in mind when you deploy it:
