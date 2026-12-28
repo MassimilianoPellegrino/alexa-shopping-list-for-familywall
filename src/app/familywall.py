@@ -125,6 +125,10 @@ class _State:
 # starts a fresh session on every request but keeps the resolved list.
 _state = _State()
 
+# Created on import: loading the CA certificates takes CPU time, and a Lambda has
+# much more of it while it starts than while it answers.
+_opener = urllib.request.build_opener()
+
 
 def reset_session() -> None:
     """Forget the access token."""
@@ -157,7 +161,7 @@ def _send(name: str, url: str, data: bytes | None = None, headers: dict[str, str
         url, data=data, headers={"User-Agent": CLIENT_NAME + "/1.0", **(headers or {})}
     )
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:  # noqa: S310
+        with _opener.open(req, timeout=TIMEOUT) as resp:
             body: str = resp.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", "replace")
