@@ -7,7 +7,7 @@ JSON answers wrapped in "a00") and reproduces the behaviour that matters:
 - log2generateaccesstokenbypassword needs that identification and the
   credentials, and returns an access token;
 - every other call needs the token in the Authorization header. Without a valid
-  one it answers "not allowed by ruleset NOAUTHENT", as the real service does.
+  one it answers HTTP 401 with an empty body, as the real service does.
 
 It also serves the shopping data the skill reads: the family's lists (one of
 them the built-in shopping list, with a systemId), FamilyWall's catalogue of
@@ -49,19 +49,6 @@ def _task(n, text, category, created, list_id="taskList/42_2"):
 
 def _ok(result):
     return {"a00": {"r": {"r": result}}}
-
-
-def _unauthenticated(endpoint):
-    return {
-        "a00": {
-            "un": {
-                "un": {
-                    "FiZClassId": "501",
-                    "message": "Api %s is not allowed by ruleset NOAUTHENT" % endpoint,
-                }
-            }
-        }
-    }
 
 
 def _rejected(message):
@@ -136,7 +123,7 @@ class FakeFamilyWall:
         self.connections = []  # the client address of every API call: one per connection
         self.drop_on = set()  # endpoints that do their work, then close without answering
         self.logins = 0
-        self.expire_next = 0  # answer the next N authed calls with 501
+        self.expire_next = 0  # answer the next N authed calls with HTTP 401
         self.expire_on = set()  # endpoints whose next call finds the session expired
         self.odd_answers = {}  # endpoint -> result to answer with, whatever was asked
         self.html_next = 0  # answer the next N authed calls with HTML
@@ -266,10 +253,10 @@ class FakeFamilyWall:
             self.expire_next = max(0, self.expire_next - 1)
             self.expire_on.discard(endpoint)
             self.tokens.discard(token)
-            self._json(req, _unauthenticated(endpoint))
+            self._send(req, 401, "")
             return
         if token not in self.tokens:
-            self._json(req, _unauthenticated(endpoint))
+            self._send(req, 401, "")
             return
 
         if endpoint in self.odd_answers:
@@ -346,7 +333,7 @@ class FakeFamilyWall:
     def _login(self, req, form):
         self.logins += 1
         if req.headers.get("Authorization") != CLIENT_ID:
-            self._json(req, _unauthenticated(LOGIN))
+            self._send(req, 401, "")
             return
         if form.get("identifier") != self.email or form.get("password") != self.password:
             self._json(req, _rejected("Invalid credentials"))

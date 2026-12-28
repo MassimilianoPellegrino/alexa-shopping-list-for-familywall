@@ -210,6 +210,8 @@ def _post(endpoint: str, fields: dict[str, str], authorization: str) -> str:
         _disconnect()
         raise FamilyWallError("network error on %s: %s" % (endpoint, exc)) from exc
     _state.last_call = time.monotonic()
+    if resp.status == 401:  # missing or expired access token, or refused credentials
+        raise SessionExpired("HTTP 401 on %s" % endpoint)
     if not 200 <= resp.status < 300:
         raise _http_error(endpoint, resp.status, body)
     return body
@@ -273,16 +275,17 @@ def login() -> None:
     if not email or not password:
         raise AuthFailed("FW_EMAIL / FW_PASSWORD not set")
     reset_session()
-    body = _post(
-        LOGIN,
-        {
-            "identifier": email,
-            "password": password,
-            "tokentype": "Bearer",
-            "deviceId": CLIENT_NAME,
-        },
-        _web_client(),
-    )
+    web_client = _web_client()
+    credentials = {
+        "identifier": email,
+        "password": password,
+        "tokentype": "Bearer",
+        "deviceId": CLIENT_NAME,
+    }
+    try:
+        body = _post(LOGIN, credentials, web_client)
+    except SessionExpired as exc:
+        raise AuthFailed(str(exc)) from exc
     try:
         result = _unwrap(body, LOGIN)
     except FamilyWallError as exc:

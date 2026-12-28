@@ -47,6 +47,12 @@ def test_wrong_password_raises_auth_failed(fw, monkeypatch):
         client.login()
 
 
+def test_a_login_refused_with_http_401_is_a_wrong_password(fw):
+    fw.http_errors[LOGIN] = 401
+    with pytest.raises(client.AuthFailed, match="HTTP 401"):
+        client.login()
+
+
 def test_missing_credentials_raise_auth_failed_without_calling_familywall(fw, monkeypatch):
     monkeypatch.delenv("FW_PASSWORD")
     with pytest.raises(client.AuthFailed):
@@ -98,6 +104,13 @@ def test_an_expired_session_is_renewed_once(fw):
     fw.expire_next = 1
     assert [lst["metaId"] for lst in client.get_lists()] == ["taskList/42_1", SYSTEM_LIST, "taskList/42_3"]
     assert fw.logins == 2
+
+
+def test_a_session_refused_inside_the_json_counts_as_expired():
+    """FamilyWall has two ways to refuse a session: HTTP 401, and this one."""
+    refused = '{"a00": {"un": {"un": {"FiZClassId": "501", "message": "not allowed by ruleset NOAUTHENT"}}}}'
+    with pytest.raises(client.SessionExpired, match="NOAUTHENT"):
+        client._unwrap(refused, "taskgettasklists")
 
 
 def test_an_html_answer_counts_as_an_expired_session(fw):
