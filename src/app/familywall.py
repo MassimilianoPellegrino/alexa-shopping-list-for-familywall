@@ -12,15 +12,20 @@ identification and returns an access token, which every other call sends in the
 "Authorization" header.
 """
 
+import gzip
 import http.client
 import json
 import logging
+import queue
 import re
 import ssl
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -37,6 +42,7 @@ CLIENT_NAME = "alexa-shopping-list-for-familywall"
 USER_AGENT = CLIENT_NAME + "/1.0"
 LOGIN = "log2generateaccesstokenbypassword"
 TIMEOUT = 3  # seconds per call; Alexa allows about 8 seconds in total
+PARALLEL = 3  # calls made at the same time, each on its own connection
 MAX_IDLE = 5  # seconds a connection may stay unused before a new one replaces it
 SHOPPING_LIST = "SHOPPING_LIST"
 NEW_CATEGORY_EMOJI = "\U0001f3f7\ufe0f"  # label, the app's default for a new category
@@ -119,8 +125,9 @@ class _Synced:
 @dataclass
 class _State:
     token: str | None = None  # access token of the current session
-    connection: http.client.HTTPConnection | None = None  # shared by the calls of a session
-    last_call: float = 0.0  # when the connection was last used (time.monotonic)
+    login_refused: str = ""  # why FamilyWall refused the login during this request
+    # open connections no call is using, each with the time.monotonic() of its last call
+    idle: queue.LifoQueue[tuple[float, http.client.HTTPConnection]] = field(default_factory=queue.LifoQueue)
     target_list: TargetList | None = None  # the list to add to
     # locale -> categories.build_index() of FamilyWall's suggested category numbers
     suggestions: dict[str, dict[str, str]] = field(default_factory=dict)
@@ -128,9 +135,10 @@ class _State:
     categories: _Synced = field(default_factory=lambda: _Synced("taskcategorysync"))
 
 
-# A "warm" Lambda reuses module state across invocations. The Alexa handler
-# starts a fresh session on every request but keeps the resolved list.
+# A "warm" Lambda reuses module state across invocations: the session, the
+# resolved list and what was already downloaded.
 _state = _State()
+_login_lock = threading.Lock()  # calls made at the same time share one login
 
 # Created on import: loading the CA certificates takes CPU time, and a Lambda has
 # much more of it while it starts than while it answers.
@@ -138,15 +146,17 @@ _tls = ssl.create_default_context()
 _opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=_tls))
 
 
-def reset_session() -> None:
-    """Forget the access token and close the connection."""
-    _state.token = None
-    _disconnect()
+def start_request() -> None:
+    """Allow a new login attempt: within a request, a refused one is not repeated."""
+    _state.login_refused = ""
 
 
 def reset() -> None:
     """Forget everything, the resolved list and suggestions included."""
-    reset_session()
+    start_request()
+    _state.token = None
+    while not _state.idle.empty():
+        _state.idle.get()[1].close()
     _state.target_list = None
     _state.suggestions.clear()
     _state.tasks.clear()
@@ -160,26 +170,38 @@ def _base_url() -> str:
     return url.rstrip("/")
 
 
-def _disconnect() -> None:
-    if _state.connection:
-        _state.connection.close()
-        _state.connection = None
+def _new_connection(url: urllib.parse.SplitResult) -> http.client.HTTPConnection:
+    if url.scheme == "https":
+        return http.client.HTTPSConnection(url.netloc, timeout=TIMEOUT, context=_tls)
+    return http.client.HTTPConnection(url.netloc, timeout=TIMEOUT)
 
 
-def _connect(url: urllib.parse.SplitResult) -> http.client.HTTPConnection:
-    """The open connection to FamilyWall, or a new one.
+def _open_ahead() -> None:
+    """Open a connection for a call to come. If it fails, that call will say why."""
+    connection = _new_connection(urllib.parse.urlsplit(_base_url()))
+    try:
+        connection.connect()
+    except OSError:
+        connection.close()
+    else:
+        _state.idle.put((time.monotonic(), connection))
 
-    Opening one takes a good part of the time of a call, so the calls of a
-    session share it. The server drops a connection that stays unused.
+
+def _connection(url: urllib.parse.SplitResult) -> http.client.HTTPConnection:
+    """An open connection to FamilyWall that no other call is using, or a new one.
+
+    Opening one takes a good part of the time of a call. The server drops a
+    connection that stays unused.
     """
-    if time.monotonic() - _state.last_call > MAX_IDLE:
-        _disconnect()
-    if not _state.connection:
-        if url.scheme == "https":
-            _state.connection = http.client.HTTPSConnection(url.netloc, timeout=TIMEOUT, context=_tls)
-        else:
-            _state.connection = http.client.HTTPConnection(url.netloc, timeout=TIMEOUT)
-    return _state.connection
+    while True:
+        try:
+            last_call, connection = _state.idle.get_nowait()
+        except queue.Empty:
+            break
+        if time.monotonic() - last_call <= MAX_IDLE:
+            return connection
+        connection.close()
+    return _new_connection(url)
 
 
 def _http_error(name: str, status: int, body: str) -> FamilyWallError:
@@ -199,17 +221,23 @@ def _post(endpoint: str, fields: dict[str, str], authorization: str) -> str:
     headers = {
         "User-Agent": USER_AGENT,
         "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+        "Accept-Encoding": "gzip",  # the past items shrink from hundreds of kilobytes to a few dozen
         "Authorization": authorization,
     }
+    connection = None
     try:
-        connection = _connect(url)
+        connection = _connection(url)
         connection.request("POST", url.path, form, headers)
         with connection.getresponse() as resp:
-            body = resp.read().decode("utf-8", "replace")
-    except (OSError, http.client.HTTPException) as exc:
-        _disconnect()
+            data = resp.read()
+        if resp.headers.get("Content-Encoding") == "gzip":
+            data = gzip.decompress(data)
+    except (OSError, http.client.HTTPException, EOFError, zlib.error) as exc:
+        if connection:
+            connection.close()
         raise FamilyWallError("network error on %s: %s" % (endpoint, exc)) from exc
-    _state.last_call = time.monotonic()
+    _state.idle.put((time.monotonic(), connection))
+    body = data.decode("utf-8", "replace")
     if resp.status == 401:  # missing or expired access token, or refused credentials
         raise SessionExpired("HTTP 401 on %s" % endpoint)
     if not 200 <= resp.status < 300:
@@ -274,7 +302,7 @@ def login() -> None:
     email, password = env("FW_EMAIL"), env("FW_PASSWORD")
     if not email or not password:
         raise AuthFailed("FW_EMAIL / FW_PASSWORD not set")
-    reset_session()
+    _state.token = None
     web_client = _web_client()
     credentials = {
         "identifier": email,
@@ -297,20 +325,33 @@ def login() -> None:
     _state.token = str(token)
 
 
-def _bearer() -> str:
-    return "Bearer %s" % _state.token
+def _session(expired: str | None = None) -> str:
+    """The access token: a new one if there is none, or if it is the `expired` one.
+
+    Calls made at the same time may all need a login: the first one logs in,
+    the others use its token, or fail like it if FamilyWall refused it.
+    """
+    with _login_lock:
+        if _state.login_refused:
+            raise AuthFailed(_state.login_refused)
+        if _state.token in (None, expired):
+            try:
+                login()
+            except AuthFailed as exc:
+                _state.login_refused = str(exc)
+                raise
+        return str(_state.token)
 
 
 def _call(endpoint: str, fields: dict[str, str] | None = None) -> Any:
     """Authenticated call. Logs in if needed, and once more if the session expired."""
-    if not _state.token:
-        login()
+    token = _session()
     try:
-        return _unwrap(_post(endpoint, fields or {}, _bearer()), endpoint)
+        return _unwrap(_post(endpoint, fields or {}, "Bearer " + token), endpoint)
     except SessionExpired:
         log.info("FamilyWall session expired on %s: logging in again", endpoint)
-        login()
-    return _unwrap(_post(endpoint, fields or {}, _bearer()), endpoint)
+        token = _session(expired=token)
+    return _unwrap(_post(endpoint, fields or {}, "Bearer " + token), endpoint)
 
 
 def get_lists() -> list[dict[str, Any]]:
@@ -495,7 +536,7 @@ def _known_tasks() -> list[dict[str, Any]]:
         return []
 
 
-def _history(tasks: list[dict[str, Any]], locale: str) -> dict[str, str]:
+def _history(tasks: list[dict[str, Any]], known: Future[list[Category]]) -> dict[str, str]:
     """Item name index -> category metaId, from the family's own past items.
 
     Each item goes where it was the last time it was added, as the app
@@ -504,7 +545,7 @@ def _history(tasks: list[dict[str, Any]], locale: str) -> dict[str, str]:
     the catalogue.
     """
     try:
-        visible = {c.id for c in get_categories(locale)}
+        visible = {c.id for c in known.result()}
     except AuthFailed:
         raise
     except FamilyWallError as exc:
@@ -547,9 +588,30 @@ def add_items(items: list[str], locale: str, category: str | None = None) -> Add
     if any (as when typing it in the app).
     If one item fails, the exception says which ones were added or already there.
     """
-    target = resolve_list()
+    # Most of the time goes waiting for FamilyWall: the connections are opened during
+    # the login, then everything to read is asked for at once.
+    with ThreadPoolExecutor(max_workers=PARALLEL) as pool:
+        if not _state.token:
+            for _ in range(PARALLEL):
+                pool.submit(_open_ahead)
+        _session()
+        target = pool.submit(resolve_list)
+        tasks = pool.submit(_known_tasks)
+        known = pool.submit(get_categories, locale)
+        suggested = pool.submit(lambda: {} if category else _suggestion_table(locale))
+        return _add(items, target.result(), tasks.result(), known, suggested, locale, category)
+
+
+def _add(
+    items: list[str],
+    target: TargetList,
+    tasks: list[dict[str, Any]],
+    known: Future[list[Category]],
+    suggested: Future[dict[str, str]],
+    locale: str,
+    category: str | None,
+) -> AddResult:
     result = AddResult(added=[], list_name=target.name)
-    tasks = _known_tasks()
     to_buy = {categories.normalize(str(t.get("text") or "")) for t in _still_open(tasks, target.id)} - {""}
     result.already_there = [text for text in items if categories.normalize(text) in to_buy]
     missing = [text for text in items if text not in result.already_there]
@@ -557,7 +619,7 @@ def add_items(items: list[str], locale: str, category: str | None = None) -> Add
         log.info("%d already in the list, %d to add", len(result.already_there), len(missing))
     if missing:  # if not, a new category would be created for nothing
         try:
-            _add_missing(missing, target, tasks, result, locale, category)
+            _add_missing(missing, target, tasks, known, suggested, result, locale, category)
         except FamilyWallError as exc:
             exc.added, exc.already_there = result.added, result.already_there
             raise
@@ -568,6 +630,8 @@ def _add_missing(
     items: list[str],
     target: TargetList,
     tasks: list[dict[str, Any]],
+    known: Future[list[Category]],
+    suggested: Future[dict[str, str]],
     result: AddResult,
     locale: str,
     category: str | None,
@@ -577,7 +641,7 @@ def _add_missing(
     chosen_id = ""
     history: dict[str, str] = {}
     if target.shopping and category:
-        chosen = categories.best_match(category, get_categories(locale))
+        chosen = categories.best_match(category, known.result())
         if chosen is None:
             chosen = create_category(category, target.id, locale)
             result.category_created = True
@@ -589,12 +653,12 @@ def _add_missing(
         )
         chosen_id, result.category = chosen.id, chosen.name
     elif target.shopping:
-        history = _history(tasks, locale)
+        history = _history(tasks, known)
 
     for text in items:
         category_id = chosen_id or categories.lookup(history, text) or ""
         if not category_id and target.shopping and not category:
-            number = categories.lookup(_suggestion_table(locale), text)
+            number = categories.lookup(suggested.result(), text)
             category_id = "taskCategory/%s_%s" % (family, number) if number else ""
         # The same fields FamilyWall's web app sends when adding an item
         _call(

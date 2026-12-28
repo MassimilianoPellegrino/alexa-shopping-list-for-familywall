@@ -186,10 +186,25 @@ def test_an_item_already_in_a_named_list(fw, monkeypatch):
     assert speech(response) == "Latte è già nella lista Spesa settimanale."
 
 
-def test_every_request_starts_a_fresh_familywall_session(fw):
+def test_requests_close_together_share_a_familywall_session(fw):
     lambda_handler(intent("AddItemIntent", item="latte", locale=IT))
     lambda_handler(intent("AddItemIntent", item="pane", locale=IT))
-    assert fw.logins == 2
+    assert fw.logins == 1
+
+
+def test_a_session_that_expired_between_two_requests_goes_unnoticed(fw):
+    lambda_handler(intent("AddItemIntent", item="latte", locale=IT))
+    fw.tokens.clear()
+    response = lambda_handler(intent("AddItemIntent", item="pane", locale=IT))
+    assert speech(response) == "Ho aggiunto Pane alla lista della spesa."
+
+
+def test_after_a_refused_login_the_next_request_tries_again(fw, monkeypatch):
+    monkeypatch.setenv("FW_PASSWORD", "wrong")
+    lambda_handler(intent("AddItemIntent", item="latte", locale=IT))
+    monkeypatch.setenv("FW_PASSWORD", fw.password)
+    response = lambda_handler(intent("AddItemIntent", item="latte", locale=IT))
+    assert speech(response) == "Ho aggiunto Latte alla lista della spesa."
 
 
 def test_wrong_credentials_are_explained(fw, monkeypatch):

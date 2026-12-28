@@ -14,6 +14,7 @@ import re
 import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
+from functools import lru_cache
 
 # Filler words that carry no meaning in category or item names: "and", "of"... as in
 # "Fruits and Vegetables", and their Italian counterparts "e", "di"... as in
@@ -50,6 +51,7 @@ class Category:
     synonyms: tuple[str, ...] = ()  # other names, for built-in categories ("dairy", "latticini")
 
 
+@lru_cache(maxsize=4096)  # the same names come back several times in a request
 def normalize(text: str) -> str:
     """Lowercase, without accents, punctuation or emoji, single spaces."""
     decomposed = unicodedata.normalize("NFKD", text.lower())
@@ -69,6 +71,7 @@ def stems(text: str) -> list[str]:
     return [stem(w) for w in normalize(text).split() if w not in _FILLERS]
 
 
+@lru_cache(maxsize=4096)
 def key(text: str) -> str:
     """Comparison key of an item name: "Apples" and "apple" share it, as do "Mozzarelle"
     and "mozzarella"."""
