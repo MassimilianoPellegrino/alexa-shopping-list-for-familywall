@@ -31,6 +31,7 @@ def fw(monkeypatch):
     """A running fake FamilyWall server, with valid credentials configured."""
     fake = FakeFamilyWall().start()
     monkeypatch.setenv("FW_BASE_URL", fake.url)
+    monkeypatch.setattr(familywall, "WEB_CONFIG_URL", fake.url + "/config/fiz_config.js")
     monkeypatch.setenv("FW_EMAIL", fake.email)
     monkeypatch.setenv("FW_PASSWORD", fake.password)
     yield fake

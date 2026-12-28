@@ -3,12 +3,11 @@
 It speaks the same protocol the skill uses (form-encoded POST to /api/<call>,
 JSON answers wrapped in "a00") and reproduces the behaviour that matters:
 
-- log2in sets a JSESSIONID session cookie, an AWSALB load balancer cookie and
-  returns a CSRF token;
-- authenticated calls need the session cookie, the CSRF token header and the
-  AWSALB cookie of the node that holds the session. A request without AWSALB
-  is treated as landing on another node, which doesn't know the session and
-  answers "not allowed by ruleset NOAUTHENT", as the real service does.
+- the web app's configuration script holds its public client identification;
+- log2generateaccesstokenbypassword needs that identification and the
+  credentials, and returns an access token;
+- every other call needs the token in the Authorization header. Without a valid
+  one it answers "not allowed by ruleset NOAUTHENT", as the real service does.
 
 It also serves the shopping data the skill reads: the family's lists (one of
 them the built-in shopping list, with a systemId), FamilyWall's catalogue of
@@ -24,7 +23,8 @@ import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-NODE = "node-a"
+CLIENT_ID = "Basic d2ViOmNsaWVudA=="
+LOGIN = "log2generateaccesstokenbypassword"
 FAMILY = "42"
 
 
@@ -129,14 +129,14 @@ class FakeFamilyWall:
             self._touch(item)
         self.task_categories = {}  # task text -> taskCategoryId it was created with
         self.created_categories = []  # form of every taskcategoryput
-        self.sessions = {}  # JSESSIONID -> {"token": ..., "node": ...}
+        self.web_config = 'var FizConfig = {\n  BASIC_AUTHORIZATION:"%s"\n};' % CLIENT_ID
+        self.tokens = set()  # the valid access tokens
         self.created = []  # (taskListId, text) of every created task
-        self.calls = []  # (endpoint, form, cookies, headers)
+        self.calls = []  # (endpoint, form, headers)
         self.logins = 0
         self.expire_next = 0  # answer the next N authed calls with 501
         self.expire_on = set()  # endpoints whose next call finds the session expired
         self.odd_answers = {}  # endpoint -> result to answer with, whatever was asked
-        self.login_drops = set()  # what log2in leaves out: "tokenCsrf", "JSESSIONID", "AWSALB"
         self.html_next = 0  # answer the next N authed calls with HTML
         self.http_errors = {}  # endpoint -> HTTP status to return
         self.reject_texts = set()  # taskcreate2 texts to refuse
@@ -149,6 +149,9 @@ class FakeFamilyWall:
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                fake._handle(self)
+
             def do_POST(self):
                 fake._handle(self)
 
@@ -228,13 +231,8 @@ class FakeFamilyWall:
                 req.rfile.read(length).decode("utf-8"), keep_blank_values=True
             ).items()
         }
-        cookies = {}
-        for part in (req.headers.get("Cookie") or "").split(";"):
-            if "=" in part:
-                k, v = part.strip().split("=", 1)
-                cookies[k] = v
-        # Header names are case-insensitive (urllib sends "Tokencsrf"): store them lowercased.
-        self.calls.append((endpoint, form, cookies, {k.lower(): v for k, v in req.headers.items()}))
+        # Header names are case-insensitive: store them lowercased.
+        self.calls.append((endpoint, form, {k.lower(): v for k, v in req.headers.items()}))
 
         if endpoint in self.http_errors:
             self._send(
@@ -244,11 +242,14 @@ class FakeFamilyWall:
                 content_type="text/plain",
             )
             return
-        if endpoint == "log2in":
+        if endpoint == "fiz_config.js":
+            self._send(req, 200, self.web_config, content_type="application/javascript")
+            return
+        if endpoint == LOGIN:
             self._login(req, form)
             return
 
-        session = self.sessions.get(cookies.get("JSESSIONID"))
+        token = (req.headers.get("Authorization") or "").removeprefix("Bearer ")
         if self.html_next:
             self.html_next -= 1
             self._send(req, 200, "<html><body>Please sign in</body></html>", content_type="text/html")
@@ -256,14 +257,10 @@ class FakeFamilyWall:
         if self.expire_next or endpoint in self.expire_on:
             self.expire_next = max(0, self.expire_next - 1)
             self.expire_on.discard(endpoint)
-            self.sessions.pop(cookies.get("JSESSIONID"), None)
+            self.tokens.discard(token)
             self._json(req, _unauthenticated(endpoint))
             return
-        if (
-            session is None
-            or req.headers.get("tokencsrf") != session["token"]
-            or cookies.get("AWSALB") != session["node"]
-        ):
+        if token not in self.tokens:
             self._json(req, _unauthenticated(endpoint))
             return
 
@@ -340,32 +337,25 @@ class FakeFamilyWall:
 
     def _login(self, req, form):
         self.logins += 1
-        if form.get("a00identifier") != self.email or form.get("a00password") != self.password:
+        if req.headers.get("Authorization") != CLIENT_ID:
+            self._json(req, _unauthenticated(LOGIN))
+            return
+        if form.get("identifier") != self.email or form.get("password") != self.password:
             self._json(req, _rejected("Invalid credentials"))
             return
-        jsid = "jsid-%d" % next(self._ids)
-        token = "csrf-%d" % next(self._ids)
-        self.sessions[jsid] = {"token": token, "node": NODE}
-        cookies = {
-            "JSESSIONID": "JSESSIONID=%s; Path=/; HttpOnly" % jsid,
-            "AWSALB": "AWSALB=%s; Path=/" % NODE,
-        }
-        self._json(
-            req,
-            _ok({} if "tokenCsrf" in self.login_drops else {"tokenCsrf": token}),
-            cookies=[c for name, c in cookies.items() if name not in self.login_drops],
-        )
+        token = "token-%d" % next(self._ids)
+        self.tokens.add(token)
+        answer = {"access_token": token, "token_type": "Bearer"}
+        self._json(req, _ok(self.odd_answers.get(LOGIN, answer)))
 
-    def _json(self, req, payload, cookies=()):
-        self._send(req, 200, json.dumps(payload), cookies=cookies)
+    def _json(self, req, payload):
+        self._send(req, 200, json.dumps(payload))
 
     @staticmethod
-    def _send(req, status, body, content_type="application/json", cookies=()):
+    def _send(req, status, body, content_type="application/json"):
         data = body.encode("utf-8")
         req.send_response(status)
         req.send_header("Content-Type", content_type)
         req.send_header("Content-Length", str(len(data)))
-        for c in cookies:
-            req.send_header("Set-Cookie", c)
         req.end_headers()
         req.wfile.write(data)
