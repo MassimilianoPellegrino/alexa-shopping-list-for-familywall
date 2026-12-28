@@ -21,9 +21,7 @@ import re
 import ssl
 import threading
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 import zlib
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -143,7 +141,6 @@ _login_lock = threading.Lock()  # calls made at the same time share one login
 # Created on import: loading the CA certificates takes CPU time, and a Lambda has
 # much more of it while it starts than while it answers.
 _tls = ssl.create_default_context()
-_opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=_tls))
 
 
 def start_request() -> None:
@@ -171,9 +168,12 @@ def _base_url() -> str:
 
 
 def _new_connection(url: urllib.parse.SplitResult) -> http.client.HTTPConnection:
-    if url.scheme == "https":
-        return http.client.HTTPSConnection(url.netloc, timeout=TIMEOUT, context=_tls)
-    return http.client.HTTPConnection(url.netloc, timeout=TIMEOUT)
+    try:
+        if url.scheme == "https":
+            return http.client.HTTPSConnection(url.netloc, timeout=TIMEOUT, context=_tls)
+        return http.client.HTTPConnection(url.netloc, timeout=TIMEOUT)
+    except http.client.InvalidURL as exc:
+        raise FamilyWallError("not a valid http(s) address: %s" % url.netloc) from exc
 
 
 def _open_ahead() -> None:
@@ -210,38 +210,52 @@ def _http_error(name: str, status: int, body: str) -> FamilyWallError:
     return FamilyWallError("HTTP %s on %s: %s" % (status, name, body[:1000]))
 
 
-def _post(endpoint: str, fields: dict[str, str], authorization: str) -> str:
-    """Form-encoded POST to an API call. Returns the response body.
+def _exchange(
+    connection: http.client.HTTPConnection, name: str, path: str, form: bytes | None, headers: dict[str, str]
+) -> tuple[int, str]:
+    """POST a form, or GET if there is none. Returns the HTTP status and the response body.
 
-    A call that gets no answer is never repeated: FamilyWall may have carried it
-    out, and creating an item again would duplicate it.
+    `name` stands for the request in errors and logs. A request that gets no answer
+    is never repeated: FamilyWall may have carried it out, and creating an item again
+    would duplicate it.
     """
-    url = urllib.parse.urlsplit("%s/api/%s" % (_base_url(), endpoint))
-    form = urllib.parse.urlencode({**fields, "partnerScope": "Family"}).encode("utf-8")
-    headers = {
-        "User-Agent": USER_AGENT,
-        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-        "Accept-Encoding": "gzip",  # the past items shrink from hundreds of kilobytes to a few dozen
-        "Authorization": authorization,
-    }
-    connection = None
+    # Compressed, the past items shrink from hundreds of kilobytes to a few dozen.
+    headers = {"User-Agent": USER_AGENT, "Accept-Encoding": "gzip", **headers}
+    start = time.monotonic()
     try:
-        connection = _connection(url)
-        connection.request("POST", url.path, form, headers)
+        connection.request("GET" if form is None else "POST", path, form, headers)
         with connection.getresponse() as resp:
             data = resp.read()
         if resp.headers.get("Content-Encoding") == "gzip":
             data = gzip.decompress(data)
     except (OSError, http.client.HTTPException, EOFError, zlib.error) as exc:
-        if connection:
-            connection.close()
-        raise FamilyWallError("network error on %s: %s" % (endpoint, exc)) from exc
+        connection.close()
+        raise FamilyWallError(
+            "network error on %s after %d ms: %s" % (name, _elapsed_ms(start), exc)
+        ) from exc
+    log.info("%s: %d ms", name, _elapsed_ms(start))
+    return resp.status, data.decode("utf-8", "replace")
+
+
+def _elapsed_ms(start: float) -> float:
+    return (time.monotonic() - start) * 1000
+
+
+def _post(endpoint: str, fields: dict[str, str], authorization: str) -> str:
+    """Form-encoded POST to an API call. Returns the response body."""
+    url = urllib.parse.urlsplit("%s/api/%s" % (_base_url(), endpoint))
+    form = urllib.parse.urlencode({**fields, "partnerScope": "Family"}).encode("utf-8")
+    headers = {
+        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+        "Authorization": authorization,
+    }
+    connection = _connection(url)
+    status, body = _exchange(connection, endpoint, url.path, form, headers)
     _state.idle.put((time.monotonic(), connection))
-    body = data.decode("utf-8", "replace")
-    if resp.status == 401:  # missing or expired access token, or refused credentials
+    if status == 401:  # missing or expired access token, or refused credentials
         raise SessionExpired("HTTP 401 on %s" % endpoint)
-    if not 200 <= resp.status < 300:
-        raise _http_error(endpoint, resp.status, body)
+    if not 200 <= status < 300:
+        raise _http_error(endpoint, status, body)
     return body
 
 
@@ -282,15 +296,12 @@ def _web_client() -> str:
     login, so that a new value is picked up by itself.
     """
     name = "the web app's configuration"
-    request = urllib.request.Request(WEB_CONFIG_URL, headers={"User-Agent": USER_AGENT})  # noqa: S310
-    try:
-        with _opener.open(request, timeout=TIMEOUT) as resp:
-            config = resp.read().decode("utf-8", "replace")
-    except urllib.error.HTTPError as exc:
-        with exc:
-            raise _http_error(name, exc.code, exc.read().decode("utf-8", "replace")) from exc
-    except (OSError, http.client.HTTPException) as exc:
-        raise FamilyWallError("network error on %s: %s" % (name, exc)) from exc
+    url = urllib.parse.urlsplit(WEB_CONFIG_URL)
+    connection = _new_connection(url)
+    status, config = _exchange(connection, name, url.path, None, {})
+    connection.close()  # the only call to this host
+    if status != 200:
+        raise _http_error(name, status, config)
     found = re.search(r"""BASIC_AUTHORIZATION\s*:\s*["'](Basic [A-Za-z0-9+/=]+)["']""", config)
     if not found:
         raise FamilyWallError("no client identification in the web app's configuration")

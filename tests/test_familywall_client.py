@@ -1,6 +1,8 @@
 """The FamilyWall client against the fake server: login, retries, lists."""
 
 import http.client
+import logging
+import re
 import socket
 import ssl
 import urllib.parse
@@ -89,7 +91,9 @@ def test_the_web_apps_configuration_out_of_reach_is_not_a_wrong_password(fw, fai
     assert fw.logins == 0
 
 
-@pytest.mark.parametrize("url", ["file:///etc/passwd", "ftp://example.com", "api.familywall.com"])
+@pytest.mark.parametrize(
+    "url", ["file:///etc/passwd", "ftp://example.com", "api.familywall.com", "http://localhost:port"]
+)
 def test_a_base_url_that_is_not_http_is_refused(fw, monkeypatch, url):
     monkeypatch.setenv("FW_BASE_URL", url)
     with pytest.raises(client.FamilyWallError, match="http"):
@@ -213,6 +217,15 @@ def test_a_lost_connection_does_not_affect_the_next_call(fw):
         client.get_lists()
     fw.drop_on.clear()
     assert client.get_lists()
+
+
+def test_the_log_says_how_long_each_call_took_and_nothing_private(fw, caplog):
+    caplog.set_level(logging.INFO)
+    client.add_items(["Latte"], IT)
+    timed = {line.split(":")[0] for line in caplog.messages if re.fullmatch(r".+: \d+ ms", line)}
+    assert timed == {"the web app's configuration"} | {call[0] for call in fw.calls} - {"fiz_config.js"}
+    for private in (fw.email, fw.password, CLIENT_ID, *fw.tokens, "Latte"):
+        assert private not in caplog.text
 
 
 # -- choosing the list -----------------------------------------------------
