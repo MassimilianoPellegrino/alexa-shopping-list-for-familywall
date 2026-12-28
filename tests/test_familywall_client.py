@@ -6,6 +6,7 @@ import re
 import socket
 import ssl
 import urllib.parse
+from concurrent.futures import wait
 
 import pytest
 
@@ -217,6 +218,32 @@ def test_a_lost_connection_does_not_affect_the_next_call(fw):
         client.get_lists()
     fw.drop_on.clear()
     assert client.get_lists()
+
+
+def test_what_was_prepared_is_used_by_the_first_request(fw):
+    client.prepare()
+    assert client._state.idle.qsize() == client.PARALLEL
+    assert fw.logins == 0  # no credentials are sent ahead
+    assert client.add_items(["Latte"], IT).added == ["Latte"]
+    assert len(fw.calls_to("fiz_config.js")) == 1
+    assert len(set(fw.connections)) <= client.PARALLEL
+
+
+def test_what_was_prepared_long_ago_is_not_used(fw, monkeypatch):
+    """AWS may start a Lambda well before its first request."""
+    client.prepare()
+    monkeypatch.setattr(client, "MAX_IDLE", -1)
+    client.login()
+    assert len(fw.calls_to("fiz_config.js")) == 2
+
+
+def test_what_could_not_be_prepared_is_asked_for_again(fw):
+    fw.http_errors["fiz_config.js"] = 503
+    client.prepare()
+    assert client._state.prepared
+    wait([client._state.prepared[1]])
+    fw.http_errors.clear()
+    assert client.add_items(["Latte"], IT).added == ["Latte"]
 
 
 def test_the_log_says_how_long_each_call_took_and_nothing_private(fw, caplog):

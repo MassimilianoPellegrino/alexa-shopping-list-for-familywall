@@ -34,11 +34,15 @@ import sys
 from typing import Any
 
 from app import alexa, familywall
+from app.config import env
 from app.languages import DEFAULT_LOCALE, familywall_locale, for_locale
 from app.speech import parse_request
 
 # The Lambda runtime's root logger would hide INFO messages.
 logging.getLogger().setLevel(logging.INFO)
+
+if env("AWS_LAMBDA_FUNCTION_NAME"):  # set by AWS: this is a Lambda that is starting
+    familywall.prepare()
 
 
 def lambda_handler(event: dict[str, Any], context: object = None) -> dict[str, Any]:

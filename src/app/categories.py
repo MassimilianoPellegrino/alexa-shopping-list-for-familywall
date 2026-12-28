@@ -12,7 +12,7 @@ singulars such as "Mozzarelle" and "mozzarella".
 import difflib
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -38,6 +38,7 @@ _FILLERS = frozenset(
         "with",
     }
 )
+_WORDS = re.compile(r"[a-z0-9]+")
 _MIN_LEN = 3  # shorter words only count in an exact match: tea ("te") is not part of DIY ("Fai da te")
 # Shorter stems are never fuzzy-matched: "pastries" is not "pasta", dog ("cane") is not meat ("carne").
 _FUZZY_LEN = 5
@@ -54,15 +55,17 @@ class Category:
 @lru_cache(maxsize=4096)  # the same names come back several times in a request
 def normalize(text: str) -> str:
     """Lowercase, without accents, punctuation or emoji, single spaces."""
-    decomposed = unicodedata.normalize("NFKD", text.lower())
-    plain = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
-    return " ".join(re.sub(r"[^a-z0-9]+", " ", plain).split())
+    plain = text.lower()
+    if not plain.isascii():
+        decomposed = unicodedata.normalize("NFKD", plain)
+        plain = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return " ".join(_WORDS.findall(plain))
 
 
 def stem(word: str) -> str:
     """Cut a plural "s", then the final vowels: "apples" -> "appl", "mozzarelle" -> "mozzarell"."""
     base = word[:-1] if len(word) > _MIN_LEN and word.endswith("s") else word
-    cut = re.sub(r"[aeiou]+$", "", base)
+    cut = base.rstrip("aeiou")
     return cut if len(cut) >= _MIN_LEN else base
 
 
@@ -76,6 +79,16 @@ def key(text: str) -> str:
     """Comparison key of an item name: "Apples" and "apple" share it, as do "Mozzarelle"
     and "mozzarella"."""
     return " ".join(stems(text))
+
+
+def might_match(names: list[str]) -> Callable[[str], bool]:
+    """A quick test for the texts lookup() could match with one of `names`.
+
+    It rules out most of the others without normalizing them, which takes much
+    longer. A match has the same words, up to plurals: it contains the first stem.
+    """
+    first = [(stems(name) or normalize(name).split() or [""])[0] for name in names]
+    return lambda text: not text.isascii() or any(stem in text.lower() for stem in first)
 
 
 def build_index(pairs: Iterable[tuple[str, str]]) -> dict[str, str]:

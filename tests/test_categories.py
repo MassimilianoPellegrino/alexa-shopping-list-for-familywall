@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.categories import Category, best_match, build_index, key, lookup, normalize
+from app.categories import Category, best_match, build_index, key, lookup, might_match, normalize
 from app.synonyms import SYNONYMS
 
 CATEGORIES = [
@@ -120,6 +120,15 @@ BUILT_IN = {
 
 def _built_in(language):
     return [Category(number, name, SYNONYMS.get(number, ())) for number, name in BUILT_IN[language].items()]
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [("Apple", True), ("red apples", True), ("Caffè", True), ("Bread", False), ("", False)],
+)
+def test_might_match_only_rules_out_names_that_cannot_match(text, expected):
+    """Accented names are always kept: they need normalizing before they can be compared."""
+    assert might_match(["apples"])(text) == expected
 
 
 def test_synonyms_exist_only_for_built_in_categories():

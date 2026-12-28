@@ -23,7 +23,8 @@ import threading
 import time
 import urllib.parse
 import zlib
-from concurrent.futures import Future, ThreadPoolExecutor
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -124,11 +125,13 @@ class _Synced:
 class _State:
     token: str | None = None  # access token of the current session
     login_refused: str = ""  # why FamilyWall refused the login during this request
+    # the web app's identification, asked for by prepare() at this time.monotonic()
+    prepared: tuple[float, Future[str]] | None = None
     # open connections no call is using, each with the time.monotonic() of its last call
     idle: queue.LifoQueue[tuple[float, http.client.HTTPConnection]] = field(default_factory=queue.LifoQueue)
     target_list: TargetList | None = None  # the list to add to
-    # locale -> categories.build_index() of FamilyWall's suggested category numbers
-    suggestions: dict[str, dict[str, str]] = field(default_factory=dict)
+    # locale -> (item name, category number) pairs suggested by FamilyWall
+    suggestions: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
     tasks: _Synced = field(default_factory=lambda: _Synced("tasksync"))
     categories: _Synced = field(default_factory=lambda: _Synced("taskcategorysync"))
 
@@ -143,6 +146,19 @@ _login_lock = threading.Lock()  # calls made at the same time share one login
 _tls = ssl.create_default_context()
 
 
+def prepare() -> None:
+    """Do ahead what every login needs: open the connections, ask for the identification.
+
+    For a Lambda that is starting: it has much more CPU than while it answers, and
+    opening encrypted connections takes a good part of the CPU time of a request.
+    No credentials are sent. Whatever fails here is done again when it is needed.
+    """
+    pool = ThreadPoolExecutor(max_workers=PARALLEL + 1)
+    _state.prepared = time.monotonic(), pool.submit(_read_web_client)
+    wait([pool.submit(_open_ahead) for _ in range(PARALLEL)], timeout=1)
+    pool.shutdown(wait=False)
+
+
 def start_request() -> None:
     """Allow a new login attempt: within a request, a refused one is not repeated."""
     _state.login_refused = ""
@@ -152,6 +168,7 @@ def reset() -> None:
     """Forget everything, the resolved list and suggestions included."""
     start_request()
     _state.token = None
+    _state.prepared = None
     while not _state.idle.empty():
         _state.idle.get()[1].close()
     _state.target_list = None
@@ -290,6 +307,17 @@ def _unwrap(body: str, endpoint: str) -> Any:
 
 
 def _web_client() -> str:
+    """The web app's client identification: the one prepare() has just asked for, or a new one."""
+    prepared, _state.prepared = _state.prepared, None
+    if prepared and time.monotonic() - prepared[0] <= MAX_IDLE:
+        try:
+            return prepared[1].result()
+        except FamilyWallError as exc:
+            log.info("asking again: %s", exc)
+    return _read_web_client()
+
+
+def _read_web_client() -> str:
     """The web app's client identification, which FamilyWall requires to log in.
 
     FamilyWall publishes it in the web app's configuration. It is read at every
@@ -408,8 +436,8 @@ def _family_id(list_id: str) -> str:
     return list_id.rsplit("/", 1)[-1].split("_", 1)[0]
 
 
-def _suggestion_table(locale: str) -> dict[str, str]:
-    """Item name index -> category number, from FamilyWall's catalogue of suggestions.
+def _suggestions(locale: str) -> list[tuple[str, str]]:
+    """(item name, category number) pairs from FamilyWall's catalogue of suggestions.
 
     The catalogue is fixed per language, so a warm Lambda keeps it. Best
     effort: if FamilyWall refuses, items are simply added without a category.
@@ -421,14 +449,14 @@ def _suggestion_table(locale: str) -> dict[str, str]:
             raise
         except FamilyWallError as exc:
             log.warning("no category suggestions: %s", exc)
-            return {}
+            return []
         pairs: list[tuple[str, str]] = []
         found = result.get("suggestions") if isinstance(result, dict) else None
         for suggestion in found if isinstance(found, list) else []:
             number = str(suggestion.get("categoryId") or "")
             names = [suggestion.get("value"), *(suggestion.get("alternates") or [])]
             pairs += [(n, number) for n in names if number and isinstance(n, str) and n.strip()]
-        _state.suggestions[locale] = categories.build_index(pairs)
+        _state.suggestions[locale] = pairs
     return _state.suggestions[locale]
 
 
@@ -547,8 +575,10 @@ def _known_tasks() -> list[dict[str, Any]]:
         return []
 
 
-def _history(tasks: list[dict[str, Any]], known: Future[list[Category]]) -> dict[str, str]:
-    """Item name index -> category metaId, from the family's own past items.
+def _history(
+    tasks: list[dict[str, Any]], known: Future[list[Category]], might_match: Callable[[str], bool]
+) -> dict[str, str]:
+    """Item name index -> category metaId, from the family's own past items that might match.
 
     Each item goes where it was the last time it was added, as the app
     suggests while typing it. Only categories the user can still pick count:
@@ -562,10 +592,11 @@ def _history(tasks: list[dict[str, Any]], known: Future[list[Category]]) -> dict
     except FamilyWallError as exc:
         log.warning("past items not used: %s", exc)
         return {}
+    alike = [task for task in tasks if isinstance(task.get("text"), str) and might_match(task["text"])]
     newest: dict[str, tuple[str, str]] = {}  # normalized name -> (name, category)
-    for task in sorted(tasks, key=lambda t: str(t.get("creationDate") or ""), reverse=True):
-        text, category_id = task.get("text"), str(task.get("taskCategoryId") or "")
-        if isinstance(text, str) and category_id in visible and categories.normalize(text):
+    for task in sorted(alike, key=lambda t: str(t.get("creationDate") or ""), reverse=True):
+        text, category_id = str(task["text"]), str(task.get("taskCategoryId") or "")
+        if category_id in visible and categories.normalize(text):
             newest.setdefault(categories.normalize(text), (text, category_id))
     return categories.build_index(newest.values())
 
@@ -603,13 +634,13 @@ def add_items(items: list[str], locale: str, category: str | None = None) -> Add
     # the login, then everything to read is asked for at once.
     with ThreadPoolExecutor(max_workers=PARALLEL) as pool:
         if not _state.token:
-            for _ in range(PARALLEL):
+            for _ in range(PARALLEL - _state.idle.qsize()):
                 pool.submit(_open_ahead)
         _session()
         target = pool.submit(resolve_list)
         tasks = pool.submit(_known_tasks)
         known = pool.submit(get_categories, locale)
-        suggested = pool.submit(lambda: {} if category else _suggestion_table(locale))
+        suggested = pool.submit(lambda: [] if category else _suggestions(locale))
         return _add(items, target.result(), tasks.result(), known, suggested, locale, category)
 
 
@@ -618,7 +649,7 @@ def _add(
     target: TargetList,
     tasks: list[dict[str, Any]],
     known: Future[list[Category]],
-    suggested: Future[dict[str, str]],
+    suggested: Future[list[tuple[str, str]]],
     locale: str,
     category: str | None,
 ) -> AddResult:
@@ -642,7 +673,7 @@ def _add_missing(
     target: TargetList,
     tasks: list[dict[str, Any]],
     known: Future[list[Category]],
-    suggested: Future[dict[str, str]],
+    suggested: Future[list[tuple[str, str]]],
     result: AddResult,
     locale: str,
     category: str | None,
@@ -651,6 +682,7 @@ def _add_missing(
     family = _family_id(target.id)
     chosen_id = ""
     history: dict[str, str] = {}
+    might_match = categories.might_match(items)
     if target.shopping and category:
         chosen = categories.best_match(category, known.result())
         if chosen is None:
@@ -664,12 +696,13 @@ def _add_missing(
         )
         chosen_id, result.category = chosen.id, chosen.name
     elif target.shopping:
-        history = _history(tasks, known)
+        history = _history(tasks, known, might_match)
 
     for text in items:
         category_id = chosen_id or categories.lookup(history, text) or ""
         if not category_id and target.shopping and not category:
-            number = categories.lookup(suggested.result(), text)
+            alike = [pair for pair in suggested.result() if might_match(pair[0])]
+            number = categories.lookup(categories.build_index(alike), text)
             category_id = "taskCategory/%s_%s" % (family, number) if number else ""
         # The same fields FamilyWall's web app sends when adding an item
         _call(

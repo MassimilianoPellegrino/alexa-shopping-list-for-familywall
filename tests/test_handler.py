@@ -1,7 +1,11 @@
 """End to end: Alexa event in, spoken answer out, tasks on the fake FamilyWall."""
 
+import importlib
+
 import pytest
 
+import lambda_function
+from app import familywall
 from lambda_function import lambda_handler
 from tests.fake_familywall import LOGIN
 from tests.helpers import alexa_event, ends_session, intent, launch, speech
@@ -184,6 +188,13 @@ def test_an_item_already_in_a_named_list(fw, monkeypatch):
     fw.add_open_task(101, "Latte", list_id="taskList/42_1")
     response = lambda_handler(intent("AddItemIntent", item="latte", locale=IT))
     assert speech(response) == "Latte è già nella lista Spesa settimanale."
+
+
+@pytest.mark.parametrize("on_aws, prepared", [("alexa-shopping-list-for-familywall", True), ("", False)])
+def test_only_a_lambda_that_is_starting_prepares(fw, monkeypatch, on_aws, prepared):
+    monkeypatch.setenv("AWS_LAMBDA_FUNCTION_NAME", on_aws)
+    importlib.reload(lambda_function)
+    assert bool(familywall._state.prepared) == prepared
 
 
 def test_requests_close_together_share_a_familywall_session(fw):
