@@ -12,9 +12,12 @@ identification and returns an access token, which every other call sends in the
 "Authorization" header.
 """
 
+import http.client
 import json
 import logging
 import re
+import ssl
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -31,8 +34,10 @@ log = logging.getLogger(__name__)
 DEFAULT_BASE_URL = "https://api.familywall.com"
 WEB_CONFIG_URL = "https://www.familywall.com/config/fiz_config.js"
 CLIENT_NAME = "alexa-shopping-list-for-familywall"
+USER_AGENT = CLIENT_NAME + "/1.0"
 LOGIN = "log2generateaccesstokenbypassword"
 TIMEOUT = 3  # seconds per call; Alexa allows about 8 seconds in total
+MAX_IDLE = 5  # seconds a connection may stay unused before a new one replaces it
 SHOPPING_LIST = "SHOPPING_LIST"
 NEW_CATEGORY_EMOJI = "\U0001f3f7\ufe0f"  # label, the app's default for a new category
 
@@ -114,6 +119,8 @@ class _Synced:
 @dataclass
 class _State:
     token: str | None = None  # access token of the current session
+    connection: http.client.HTTPConnection | None = None  # shared by the calls of a session
+    last_call: float = 0.0  # when the connection was last used (time.monotonic)
     target_list: TargetList | None = None  # the list to add to
     # locale -> categories.build_index() of FamilyWall's suggested category numbers
     suggestions: dict[str, dict[str, str]] = field(default_factory=dict)
@@ -127,12 +134,14 @@ _state = _State()
 
 # Created on import: loading the CA certificates takes CPU time, and a Lambda has
 # much more of it while it starts than while it answers.
-_opener = urllib.request.build_opener()
+_tls = ssl.create_default_context()
+_opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=_tls))
 
 
 def reset_session() -> None:
-    """Forget the access token."""
+    """Forget the access token and close the connection."""
     _state.token = None
+    _disconnect()
 
 
 def reset() -> None:
@@ -151,39 +160,59 @@ def _base_url() -> str:
     return url.rstrip("/")
 
 
-def _send(name: str, url: str, data: bytes | None = None, headers: dict[str, str] | None = None) -> str:
-    """POST if there is data, GET otherwise. Returns the response body.
+def _disconnect() -> None:
+    if _state.connection:
+        _state.connection.close()
+        _state.connection = None
 
-    `name` stands for the request in errors and logs.
+
+def _connect(url: urllib.parse.SplitResult) -> http.client.HTTPConnection:
+    """The open connection to FamilyWall, or a new one.
+
+    Opening one takes a good part of the time of a call, so the calls of a
+    session share it. The server drops a connection that stays unused.
     """
-    # Every URL is WEB_CONFIG_URL or starts with _base_url(), which checks the scheme.
-    req = urllib.request.Request(  # noqa: S310
-        url, data=data, headers={"User-Agent": CLIENT_NAME + "/1.0", **(headers or {})}
-    )
-    try:
-        with _opener.open(req, timeout=TIMEOUT) as resp:
-            body: str = resp.read().decode("utf-8", "replace")
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", "replace")
-        log.error("HTTP STATUS: %s", exc.code)
-        log.error("HTTP BODY: %s", body[:3000])
-        raise FamilyWallError("HTTP %s on %s: %s" % (exc.code, name, body[:1000])) from exc
-    except OSError as exc:
-        raise FamilyWallError("network error on %s: %s" % (name, exc)) from exc
-    return body
+    if time.monotonic() - _state.last_call > MAX_IDLE:
+        _disconnect()
+    if not _state.connection:
+        if url.scheme == "https":
+            _state.connection = http.client.HTTPSConnection(url.netloc, timeout=TIMEOUT, context=_tls)
+        else:
+            _state.connection = http.client.HTTPConnection(url.netloc, timeout=TIMEOUT)
+    return _state.connection
+
+
+def _http_error(name: str, status: int, body: str) -> FamilyWallError:
+    log.error("HTTP STATUS: %s", status)
+    log.error("HTTP BODY: %s", body[:3000])
+    return FamilyWallError("HTTP %s on %s: %s" % (status, name, body[:1000]))
 
 
 def _post(endpoint: str, fields: dict[str, str], authorization: str) -> str:
-    """Form-encoded POST to an API call. Returns the response body."""
-    return _send(
-        endpoint,
-        "%s/api/%s" % (_base_url(), endpoint),
-        urllib.parse.urlencode({**fields, "partnerScope": "Family"}).encode("utf-8"),
-        {
-            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-            "Authorization": authorization,
-        },
-    )
+    """Form-encoded POST to an API call. Returns the response body.
+
+    A call that gets no answer is never repeated: FamilyWall may have carried it
+    out, and creating an item again would duplicate it.
+    """
+    url = urllib.parse.urlsplit("%s/api/%s" % (_base_url(), endpoint))
+    form = urllib.parse.urlencode({**fields, "partnerScope": "Family"}).encode("utf-8")
+    headers = {
+        "User-Agent": USER_AGENT,
+        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+        "Authorization": authorization,
+    }
+    try:
+        connection = _connect(url)
+        connection.request("POST", url.path, form, headers)
+        with connection.getresponse() as resp:
+            body = resp.read().decode("utf-8", "replace")
+    except (OSError, http.client.HTTPException) as exc:
+        _disconnect()
+        raise FamilyWallError("network error on %s: %s" % (endpoint, exc)) from exc
+    _state.last_call = time.monotonic()
+    if not 200 <= resp.status < 300:
+        raise _http_error(endpoint, resp.status, body)
+    return body
 
 
 def _unwrap(body: str, endpoint: str) -> Any:
@@ -222,7 +251,16 @@ def _web_client() -> str:
     FamilyWall publishes it in the web app's configuration. It is read at every
     login, so that a new value is picked up by itself.
     """
-    config = _send("the web app's configuration", WEB_CONFIG_URL)
+    name = "the web app's configuration"
+    request = urllib.request.Request(WEB_CONFIG_URL, headers={"User-Agent": USER_AGENT})  # noqa: S310
+    try:
+        with _opener.open(request, timeout=TIMEOUT) as resp:
+            config = resp.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as exc:
+        with exc:
+            raise _http_error(name, exc.code, exc.read().decode("utf-8", "replace")) from exc
+    except (OSError, http.client.HTTPException) as exc:
+        raise FamilyWallError("network error on %s: %s" % (name, exc)) from exc
     found = re.search(r"""BASIC_AUTHORIZATION\s*:\s*["'](Basic [A-Za-z0-9+/=]+)["']""", config)
     if not found:
         raise FamilyWallError("no client identification in the web app's configuration")

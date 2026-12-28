@@ -133,6 +133,8 @@ class FakeFamilyWall:
         self.tokens = set()  # the valid access tokens
         self.created = []  # (taskListId, text) of every created task
         self.calls = []  # (endpoint, form, headers)
+        self.connections = []  # the client address of every API call: one per connection
+        self.drop_on = set()  # endpoints that do their work, then close without answering
         self.logins = 0
         self.expire_next = 0  # answer the next N authed calls with 501
         self.expire_on = set()  # endpoints whose next call finds the session expired
@@ -149,6 +151,9 @@ class FakeFamilyWall:
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"  # keeps connections open, like the real service
+            disable_nagle_algorithm = True
+
             def do_GET(self):
                 fake._handle(self)
 
@@ -233,6 +238,9 @@ class FakeFamilyWall:
         }
         # Header names are case-insensitive: store them lowercased.
         self.calls.append((endpoint, form, {k.lower(): v for k, v in req.headers.items()}))
+
+        if req.command == "POST":
+            self.connections.append(req.client_address)
 
         if endpoint in self.http_errors:
             self._send(
@@ -351,8 +359,10 @@ class FakeFamilyWall:
     def _json(self, req, payload):
         self._send(req, 200, json.dumps(payload))
 
-    @staticmethod
-    def _send(req, status, body, content_type="application/json"):
+    def _send(self, req, status, body, content_type="application/json"):
+        if req.path.rsplit("/", 1)[-1] in self.drop_on:
+            req.close_connection = True
+            return
         data = body.encode("utf-8")
         req.send_response(status)
         req.send_header("Content-Type", content_type)

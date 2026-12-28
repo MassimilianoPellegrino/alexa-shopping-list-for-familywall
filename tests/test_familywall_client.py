@@ -1,6 +1,9 @@
 """The FamilyWall client against the fake server: login, retries, lists."""
 
+import http.client
 import socket
+import ssl
+import urllib.parse
 
 import pytest
 
@@ -68,6 +71,18 @@ def test_familywall_unreachable_is_not_a_wrong_password(fw, monkeypatch):
     assert not isinstance(caught.value, client.AuthFailed)
 
 
+@pytest.mark.parametrize("failure, error", [("http_errors", "HTTP 503"), ("drop_on", "network error")])
+def test_the_web_apps_configuration_out_of_reach_is_not_a_wrong_password(fw, failure, error):
+    if failure == "http_errors":
+        fw.http_errors["fiz_config.js"] = 503
+    else:
+        fw.drop_on.add("fiz_config.js")
+    with pytest.raises(client.FamilyWallError, match=error) as caught:
+        client.login()
+    assert not isinstance(caught.value, client.AuthFailed)
+    assert fw.logins == 0
+
+
 @pytest.mark.parametrize("url", ["file:///etc/passwd", "ftp://example.com", "api.familywall.com"])
 def test_a_base_url_that_is_not_http_is_refused(fw, monkeypatch, url):
     monkeypatch.setenv("FW_BASE_URL", url)
@@ -115,6 +130,54 @@ def test_an_http_error_is_a_familywall_error(fw):
 def test_malformed_answers_raise_familywall_error(body, error):
     with pytest.raises(client.FamilyWallError, match=error):
         client._unwrap(body, "taskgettasklists")
+
+
+# -- the connection --------------------------------------------------------
+
+
+def test_the_calls_of_a_session_share_one_connection(fw):
+    client.add_items(["Latte", "Pane"], IT)
+    assert len(fw.connections) > 2
+    assert len(set(fw.connections)) == 1
+
+
+def test_the_connection_to_familywall_is_encrypted_and_checks_the_certificate():
+    connection = client._connect(urllib.parse.urlsplit(client.DEFAULT_BASE_URL))
+    assert isinstance(connection, http.client.HTTPSConnection)
+    assert client._tls.verify_mode == ssl.CERT_REQUIRED
+    assert client._tls.check_hostname
+
+
+def test_a_new_session_opens_a_new_connection(fw):
+    """A Lambda may sleep for hours between two requests: the old connection is gone by then."""
+    client.get_lists()
+    client.reset_session()
+    client.get_lists()
+    assert len(set(fw.connections)) == 2
+
+
+def test_a_connection_left_unused_is_replaced(fw, monkeypatch):
+    """The command line waits for the user before it deletes an item."""
+    client.get_lists()
+    monkeypatch.setattr(client, "MAX_IDLE", -1)
+    client.get_lists()
+    assert len(set(fw.connections)) == 2
+    assert fw.logins == 1
+
+
+def test_an_item_whose_creation_got_no_answer_is_not_created_twice(fw):
+    fw.drop_on.add("taskcreate2")
+    with pytest.raises(client.FamilyWallError, match="network error on taskcreate2"):
+        client.add_items(["Latte"], IT)
+    assert [text for _, text in fw.created] == ["Latte"]
+
+
+def test_a_lost_connection_does_not_affect_the_next_call(fw):
+    fw.drop_on.add("taskgettasklists")
+    with pytest.raises(client.FamilyWallError, match="network error"):
+        client.get_lists()
+    fw.drop_on.clear()
+    assert client.get_lists()
 
 
 # -- choosing the list -----------------------------------------------------

@@ -127,6 +127,7 @@ sequenceDiagram
 | The web app's calls, not FamilyWall's MCP server | FamilyWall's [MCP server](https://support.familywall.com/en/support/solutions/articles/47001308120-use-familywall-in-your-ai-assistant) adds items and picks their category, but the category can't be named (*"to the household category"*), and someone has to sign in again every 90 days, or the skill stops working. |
 | The web app's client identification, read at every login | FamilyWall only gives an access token to a client it knows. The web app's identification is public, in its [configuration script](https://www.familywall.com/config/fiz_config.js): reading it there keeps a copy out of this repository and picks up a new value by itself. Every request still names this skill in its `User-Agent`. |
 | A fresh session on every request | Alexa requests are minutes or days apart; a clean login is simpler and more predictable than reviving an old session. The resolved list ID is still cached while the Lambda is warm. |
+| One connection for all the calls of a request | Adding an item takes several calls, and opening a secure connection takes a good part of the time of each. A call that gets no answer is not repeated: FamilyWall may have carried it out, and the item would be added twice. |
 | Past items and categories synced, not refetched | The family's whole history is a few hundred kilobytes. A warm Lambda keeps it and asks FamilyWall only for what changed since its last sync token, like the app does. |
 | Categories named with the word *category* / *categoria* only | *"milk in a bottle"* or *"latte in polvere"* must stay an item; only *"to the … category"* / *"nella categoria …"* names a category. |
 | One table per language | Parsing rules and replies for each language live together in `languages.py`; adding a language means one more entry there, an interaction model and its synonyms. |
@@ -164,8 +165,8 @@ Everything in `src/`, and nothing else, is deployed to the Lambda.
 
 The tests never contact FamilyWall. `tests/fake_familywall.py` is a small HTTP
 server, started inside the test run, that speaks the same protocol as the real API
-and reproduces the behaviour that matters: the login and its access token, expired sessions, HTML error pages, HTTP errors and rejected
-items. It also serves lists, category suggestions, categories and past items
+and reproduces the behaviour that matters: the login and its access token,
+expired sessions, lost connections, HTML error pages, HTTP errors and rejected items. It also serves lists, category suggestions, categories and past items
 shaped like the real ones, built-in categories in several languages and
 incremental sync tokens included.
 
