@@ -7,11 +7,6 @@
 ![mypy: strict](https://img.shields.io/badge/mypy-strict-informational)
 ![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)
 
-> [!WARNING]
-> **The skill doesn't work at the moment.** Since 22 December 2026, FamilyWall's private web API
-> has accepted the skill's login but refused access to the lists. The project is on hold until
-> FamilyWall changes this.
-
 An unofficial Alexa skill that adds items to a [FamilyWall](https://www.familywall.com) shopping list by voice.
 
 You say *"Alexa, ask family wall to add milk, bread and eggs"* to an Echo, and a
@@ -30,7 +25,7 @@ Alexa account, with your own FamilyWall credentials. See [Deploy your own](#depl
 > trademarks of their respective owners.
 >
 > FamilyWall has no public API: this skill uses the calls of FamilyWall's own web
-> app, and FamilyWall's [Terms of Use](https://www.familywall.com/terms.html)
+> app, logging in with the client identification the web app publishes, and FamilyWall's [Terms of Use](https://www.familywall.com/terms.html)
 > restrict automated access to the service. Read them before deploying. FamilyWall
 > can change those calls at any time, or suspend an account that uses them. Use it
 > only with your own account, at your own risk.
@@ -48,7 +43,7 @@ sequenceDiagram
     User->>Alexa: "add milk and bread"
     Alexa->>Lambda: IntentRequest (JSON)<br/>AddItemIntent, item = "milk and bread"
     Lambda->>Lambda: check skill ID and user ID<br/>split into ["Milk", "Bread"]
-    Lambda->>FW: log in (session cookies + CSRF token)
+    Lambda->>FW: log in (access token)
     Lambda->>FW: find the shopping list (cached)
     Lambda->>FW: categories and past items (only changes once warm)
     Lambda->>FW: catalogue of suggestions (cached)
@@ -66,7 +61,7 @@ sequenceDiagram
 3. **The FamilyWall client** logs in, picks the target list and creates one task per
    item, in the category the user named, or where the family put that item last
    time, or the one FamilyWall's catalogue suggests.
-   A typical request, login included, takes about half a second, well within
+   A typical request, login included, takes about a second, well within
    the 8 seconds Alexa allows.
 4. **Alexa** speaks the reply, which says exactly what was added, also when
    FamilyWall fails halfway through.
@@ -130,7 +125,7 @@ sequenceDiagram
 | Raw Alexa JSON, no ASK SDK | One intent and a few built-ins don't need a framework; the request and response formats stay visible in the code. |
 | Standard library only | Smaller deploy package, faster cold start, no supply chain to maintain. |
 | The web app's calls, not FamilyWall's MCP server | FamilyWall's [MCP server](https://support.familywall.com/en/support/solutions/articles/47001308120-use-familywall-in-your-ai-assistant) adds items and picks their category, but the category can't be named (*"to the household category"*), and someone has to sign in again every 90 days, or the skill stops working. |
-| A cookie jar for every FamilyWall cookie | FamilyWall sits behind an AWS load balancer that routes requests by its `AWSALB` cookie: only the node that handled the login knows the session. |
+| The web app's client identification, read at every login | FamilyWall only gives an access token to a client it knows. The web app's identification is public, in its [configuration script](https://www.familywall.com/config/fiz_config.js): reading it there keeps a copy out of this repository and picks up a new value by itself. Every request still names this skill in its `User-Agent`. |
 | A fresh session on every request | Alexa requests are minutes or days apart; a clean login is simpler and more predictable than reviving an old session. The resolved list ID is still cached while the Lambda is warm. |
 | Past items and categories synced, not refetched | The family's whole history is a few hundred kilobytes. A warm Lambda keeps it and asks FamilyWall only for what changed since its last sync token, like the app does. |
 | Categories named with the word *category* / *categoria* only | *"milk in a bottle"* or *"latte in polvere"* must stay an item; only *"to the … category"* / *"nella categoria …"* names a category. |
@@ -148,7 +143,7 @@ sequenceDiagram
 |---|---|
 | `src/lambda_function.py` | Lambda entry point (`lambda_handler`) and a command line for local testing |
 | `src/app/alexa.py` | Alexa requests: authorization, intents, spoken replies |
-| `src/app/familywall.py` | Client for FamilyWall's private API: login, cookies, lists, categories, suggestions, items |
+| `src/app/familywall.py` | Client for FamilyWall's private API: login, lists, categories, suggestions, items |
 | `src/app/categories.py` | Matching spoken names to categories and to FamilyWall's suggestions |
 | `src/app/synonyms.py` | Everyday names of FamilyWall's built-in categories, English and Italian |
 | `src/app/speech.py` | `"milk and bread to the breakfast category"` → `["Milk", "Bread"]`, `"Breakfast"` |
@@ -169,8 +164,7 @@ Everything in `src/`, and nothing else, is deployed to the Lambda.
 
 The tests never contact FamilyWall. `tests/fake_familywall.py` is a small HTTP
 server, started inside the test run, that speaks the same protocol as the real API
-and reproduces the behaviour that matters: login cookies and CSRF token, the load
-balancer node check, expired sessions, HTML error pages, HTTP errors and rejected
+and reproduces the behaviour that matters: the login and its access token, expired sessions, HTML error pages, HTTP errors and rejected
 items. It also serves lists, category suggestions, categories and past items
 shaped like the real ones, built-in categories in several languages and
 incremental sync tokens included.
@@ -359,8 +353,8 @@ If `ALEXA_SKILL_ID` or `ALEXA_USER_IDS` is missing, the skill rejects every requ
   commit SHA, and the repository rejects actions that are not; Dependabot proposes
   the updates. The deployed code has no third-party packages. Checkouts in CI drop
   the GitHub token once the code is fetched.
-- **No long-lived FamilyWall tokens.** The login asks for a session only, not a
-  "remember me" token.
+- **FamilyWall's access token is never stored.** It stays in the Lambda's memory, and
+  every request asks for a new one.
 - **Logs** contain no credentials or tokens and expire after 90 days.
 
 What to keep in mind when you deploy it:

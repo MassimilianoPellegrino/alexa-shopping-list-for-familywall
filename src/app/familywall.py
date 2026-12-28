@@ -7,13 +7,14 @@ FamilyWall changes something.
 
 Protocol in short: form-encoded POST to <base>/api/<call>. The answer is JSON
 wrapped in "a00": the result in a00.r.r, errors in a00.un or a00.ex. HTTP 200
-is not enough to mean success. Login returns a CSRF token that authenticated
-calls send back in the "tokencsrf" header, together with the session cookies.
+is not enough to mean success. Login needs the web app's public client
+identification and returns an access token, which every other call sends in the
+"Authorization" header.
 """
 
-import http.cookiejar
 import json
 import logging
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -28,6 +29,9 @@ from app.synonyms import SYNONYMS
 log = logging.getLogger(__name__)
 
 DEFAULT_BASE_URL = "https://api.familywall.com"
+WEB_CONFIG_URL = "https://www.familywall.com/config/fiz_config.js"
+CLIENT_NAME = "alexa-shopping-list-for-familywall"
+LOGIN = "log2generateaccesstokenbypassword"
 TIMEOUT = 3  # seconds per call; Alexa allows about 8 seconds in total
 SHOPPING_LIST = "SHOPPING_LIST"
 NEW_CATEGORY_EMOJI = "\U0001f3f7\ufe0f"  # label, the app's default for a new category
@@ -109,7 +113,7 @@ class _Synced:
 
 @dataclass
 class _State:
-    token: str | None = None  # CSRF token of the current session
+    token: str | None = None  # access token of the current session
     target_list: TargetList | None = None  # the list to add to
     # locale -> categories.build_index() of FamilyWall's suggested category numbers
     suggestions: dict[str, dict[str, str]] = field(default_factory=dict)
@@ -121,18 +125,9 @@ class _State:
 # starts a fresh session on every request but keeps the resolved list.
 _state = _State()
 
-# All FamilyWall session cookies, not just JSESSIONID: the server sits behind
-# an AWS load balancer that uses AWSALB/AWSALBCORS to route every request to
-# the same node as the login. Without these cookies a request may land on
-# another node, which doesn't know the session and answers
-# "not allowed by ruleset NOAUTHENT".
-_jar = http.cookiejar.CookieJar()
-_opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(_jar))
-
 
 def reset_session() -> None:
-    """Forget the session: cookies and CSRF token."""
-    _jar.clear()
+    """Forget the access token."""
     _state.token = None
 
 
@@ -145,10 +140,6 @@ def reset() -> None:
     _state.categories.clear()
 
 
-def _has_cookie(name: str) -> bool:
-    return any(c.name == name for c in _jar)
-
-
 def _base_url() -> str:
     url = env("FW_BASE_URL").strip() or DEFAULT_BASE_URL
     if not url.startswith(("https://", "http://")):
@@ -156,39 +147,39 @@ def _base_url() -> str:
     return url.rstrip("/")
 
 
-def _post(endpoint: str, fields: dict[str, str], authed: bool = True) -> str:
-    """Form-encoded POST. Returns the response body.
+def _send(name: str, url: str, data: bytes | None = None, headers: dict[str, str] | None = None) -> str:
+    """POST if there is data, GET otherwise. Returns the response body.
 
-    Cookies (JSESSIONID, AWSALB, ...) are kept and sent back by _opener through _jar.
+    `name` stands for the request in errors and logs.
     """
-    form = dict(fields)
-    form["partnerScope"] = "Family"
-    headers = {
-        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-        "User-Agent": "alexa-shopping-list-for-familywall/1.0",
-    }
-    if authed:
-        if not _state.token or not _has_cookie("JSESSIONID"):
-            raise SessionExpired("no session")
-        headers["tokencsrf"] = _state.token
-    # The scheme is checked by _base_url() and the endpoint is a fixed name.
+    # Every URL is WEB_CONFIG_URL or starts with _base_url(), which checks the scheme.
     req = urllib.request.Request(  # noqa: S310
-        "%s/api/%s" % (_base_url(), endpoint),
-        data=urllib.parse.urlencode(form).encode("utf-8"),
-        headers=headers,
-        method="POST",
+        url, data=data, headers={"User-Agent": CLIENT_NAME + "/1.0", **(headers or {})}
     )
     try:
-        with _opener.open(req, timeout=TIMEOUT) as resp:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:  # noqa: S310
             body: str = resp.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", "replace")
         log.error("HTTP STATUS: %s", exc.code)
         log.error("HTTP BODY: %s", body[:3000])
-        raise FamilyWallError("HTTP %s on %s: %s" % (exc.code, endpoint, body[:1000])) from exc
+        raise FamilyWallError("HTTP %s on %s: %s" % (exc.code, name, body[:1000])) from exc
     except OSError as exc:
-        raise FamilyWallError("network error on %s: %s" % (endpoint, exc)) from exc
+        raise FamilyWallError("network error on %s: %s" % (name, exc)) from exc
     return body
+
+
+def _post(endpoint: str, fields: dict[str, str], authorization: str) -> str:
+    """Form-encoded POST to an API call. Returns the response body."""
+    return _send(
+        endpoint,
+        "%s/api/%s" % (_base_url(), endpoint),
+        urllib.parse.urlencode({**fields, "partnerScope": "Family"}).encode("utf-8"),
+        {
+            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+            "Authorization": authorization,
+        },
+    )
 
 
 def _unwrap(body: str, endpoint: str) -> Any:
@@ -210,7 +201,7 @@ def _unwrap(body: str, endpoint: str) -> Any:
                 inner = inner[kind]
             msg = inner.get("message", "") if isinstance(inner, dict) else str(inner)
             code = str(inner.get("FiZClassId", "")) if isinstance(inner, dict) else ""
-            # 501 = missing/expired session (or missing CSRF token)
+            # 501 = missing or expired access token
             if kind == "un" and code == "501":
                 raise SessionExpired(msg)
             raise FamilyWallError("%s rejected (%s/%s): %s" % (endpoint, kind, code, msg))
@@ -221,36 +212,48 @@ def _unwrap(body: str, endpoint: str) -> Any:
     return r["r"]
 
 
+def _web_client() -> str:
+    """The web app's client identification, which FamilyWall requires to log in.
+
+    FamilyWall publishes it in the web app's configuration. It is read at every
+    login, so that a new value is picked up by itself.
+    """
+    config = _send("the web app's configuration", WEB_CONFIG_URL)
+    found = re.search(r"""BASIC_AUTHORIZATION\s*:\s*["'](Basic [A-Za-z0-9+/=]+)["']""", config)
+    if not found:
+        raise FamilyWallError("no client identification in the web app's configuration")
+    return found.group(1)
+
+
 def login() -> None:
     """Start a new session with FW_EMAIL and FW_PASSWORD."""
     email, password = env("FW_EMAIL"), env("FW_PASSWORD")
     if not email or not password:
         raise AuthFailed("FW_EMAIL / FW_PASSWORD not set")
-    # Start from scratch: new session and load balancer cookies.
     reset_session()
-    # No "a00generateAutologinToken": it would ask FamilyWall for a new
-    # long-lived "remember me" credential on every login, which we never use.
     body = _post(
-        "log2in",
+        LOGIN,
         {
-            "transactional": "true",
-            "a00identifier": email,
-            "a00password": password,
-            "a01call": "log2get",
+            "identifier": email,
+            "password": password,
+            "tokentype": "Bearer",
+            "deviceId": CLIENT_NAME,
         },
-        authed=False,
+        _web_client(),
     )
     try:
-        result = _unwrap(body, "log2in")
+        result = _unwrap(body, LOGIN)
     except FamilyWallError as exc:
         raise AuthFailed(str(exc)) from exc
 
-    token = result.get("tokenCsrf") if isinstance(result, dict) else None
-    if not token or not _has_cookie("JSESSIONID"):
-        raise AuthFailed("login returned no token or JSESSIONID")
-    if not _has_cookie("AWSALB"):
-        log.warning("login returned no AWSALB cookie: load balancer stickiness may not work")
+    token = result.get("access_token") if isinstance(result, dict) else None
+    if not token:
+        raise AuthFailed("login returned no access token")
     _state.token = str(token)
+
+
+def _bearer() -> str:
+    return "Bearer %s" % _state.token
 
 
 def _call(endpoint: str, fields: dict[str, str] | None = None) -> Any:
@@ -258,11 +261,11 @@ def _call(endpoint: str, fields: dict[str, str] | None = None) -> Any:
     if not _state.token:
         login()
     try:
-        return _unwrap(_post(endpoint, fields or {}), endpoint)
+        return _unwrap(_post(endpoint, fields or {}, _bearer()), endpoint)
     except SessionExpired:
         log.info("FamilyWall session expired on %s: logging in again", endpoint)
         login()
-    return _unwrap(_post(endpoint, fields or {}), endpoint)
+    return _unwrap(_post(endpoint, fields or {}, _bearer()), endpoint)
 
 
 def get_lists() -> list[dict[str, Any]]:

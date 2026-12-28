@@ -3,6 +3,7 @@
 import pytest
 
 from lambda_function import lambda_handler
+from tests.fake_familywall import LOGIN
 from tests.helpers import alexa_event, ends_session, intent, launch, speech
 
 IT = "it-IT"  # the locale of the Italian tests, after the English ones
@@ -29,7 +30,7 @@ def test_english_adding_items_uses_english_suggestions(fw):
     )
     assert speech(response) == "I added Milk and Soap to the shopping list."
     assert fw.task_categories == {"Milk": "taskCategory/42_304", "Soap": ""}
-    ((_, form, _, _),) = fw.calls_to("taskgettasksuggestionswcat")
+    ((_, form, _),) = fw.calls_to("taskgettasksuggestionswcat")
     assert form["locale"] == "en_US"
 
 
@@ -199,7 +200,7 @@ def test_wrong_credentials_are_explained(fw, monkeypatch):
 
 
 def test_familywall_down_is_explained(fw):
-    fw.http_errors["log2in"] = 502
+    fw.http_errors[LOGIN] = 502
     response = lambda_handler(intent("AddItemIntent", item="latte", locale=IT))
     assert speech(response) == "Non sono riuscito ad aggiungere Latte. Riprova tra poco."
 
@@ -280,7 +281,7 @@ def test_yes_to_anything_else_asks_what(fw):
 
 
 def test_an_error_ends_the_conversation(fw):
-    fw.http_errors["log2in"] = 502
+    fw.http_errors[LOGIN] = 502
     response = lambda_handler(intent("AddItemIntent", item="latte", new=False, locale=IT))
     assert speech(response) == "Non sono riuscito ad aggiungere Latte. Riprova tra poco."
     assert ends_session(response) is True

@@ -1,4 +1,4 @@
-"""The FamilyWall client against the fake server: login, cookies, retries, lists."""
+"""The FamilyWall client against the fake server: login, retries, lists."""
 
 import socket
 
@@ -6,31 +6,36 @@ import pytest
 
 from app import familywall as client
 from app.familywall import TargetList
+from tests.fake_familywall import CLIENT_ID, LOGIN
 
 IT = "it_IT"  # most tests here use the Italian catalogue; English ones pass "en_US"
 
 SYSTEM_LIST = "taskList/42_2"
 
 
-def _cookie_names():
-    return sorted(c.name for c in client._jar)
-
-
 # -- login -----------------------------------------------------------------
 
 
-def test_login_sends_the_credentials_and_no_autologin_token(fw):
+def test_login_sends_the_credentials_with_the_web_apps_identification(fw):
     client.login()
-    ((_, form, _, _),) = fw.calls_to("log2in")
-    assert form["a00identifier"] == fw.email
-    assert form["a00password"] == fw.password
-    assert "a00generateAutologinToken" not in form
+    ((_, form, headers),) = fw.calls_to(LOGIN)
+    assert (form["identifier"], form["password"]) == (fw.email, fw.password)
+    assert headers["authorization"] == CLIENT_ID
 
 
-def test_login_stores_the_session_and_load_balancer_cookies(fw):
-    client.login()
-    assert _cookie_names() == ["AWSALB", "JSESSIONID"]
-    assert client._state.token
+def test_every_other_call_sends_the_access_token(fw):
+    client.get_lists()
+    ((_, _, headers),) = fw.calls_to("taskgettasklists")
+    assert [headers["authorization"]] == ["Bearer " + token for token in fw.tokens]
+
+
+def test_without_the_web_apps_identification_no_credentials_are_sent(fw):
+    """It is not a wrong password: Alexa must not say to check it."""
+    fw.web_config = "var FizConfig = {};"
+    with pytest.raises(client.FamilyWallError, match="no client identification") as caught:
+        client.login()
+    assert not isinstance(caught.value, client.AuthFailed)
+    assert fw.logins == 0
 
 
 def test_wrong_password_raises_auth_failed(fw, monkeypatch):
@@ -46,19 +51,10 @@ def test_missing_credentials_raise_auth_failed_without_calling_familywall(fw, mo
     assert fw.calls == []
 
 
-@pytest.mark.parametrize("missing", ["tokenCsrf", "JSESSIONID"])
-def test_a_login_that_opens_no_session_fails(fw, missing):
-    fw.login_drops.add(missing)
-    with pytest.raises(client.AuthFailed, match="no token or JSESSIONID"):
+def test_a_login_without_an_access_token_fails(fw):
+    fw.odd_answers[LOGIN] = {}
+    with pytest.raises(client.AuthFailed, match="no access token"):
         client.login()
-
-
-def test_a_login_without_the_load_balancer_cookie_still_works_and_is_logged(fw, caplog):
-    """Calls may then land on a node without the session: the log says why."""
-    fw.login_drops.add("AWSALB")
-    client.login()
-    assert client._state.token
-    assert "no AWSALB cookie" in caplog.text
 
 
 def test_familywall_unreachable_is_not_a_wrong_password(fw, monkeypatch):
@@ -77,26 +73,7 @@ def test_a_base_url_that_is_not_http_is_refused(fw, monkeypatch, url):
     monkeypatch.setenv("FW_BASE_URL", url)
     with pytest.raises(client.FamilyWallError, match="http"):
         client.login()
-    assert fw.calls == []
-
-
-# -- the load balancer cookie --------------------------------------------------
-
-
-def test_authenticated_calls_send_back_every_cookie(fw):
-    client.get_lists()
-    ((_, _, cookies, headers),) = fw.calls_to("taskgettasklists")
-    assert set(cookies) == {"JSESSIONID", "AWSALB"}
-    assert headers["tokencsrf"] == client._state.token
-
-
-def test_without_awsalb_the_request_reaches_a_node_without_the_session(fw):
-    """Without the AWSALB cookie the request reaches a node that doesn't know the
-    session, and FamilyWall answers "not allowed by ruleset NOAUTHENT"."""
-    client.login()
-    client._jar.clear(domain="127.0.0.1", path="/", name="AWSALB")
-    with pytest.raises(client.SessionExpired, match="NOAUTHENT"):
-        client._unwrap(client._post("taskgettasklists", {}), "taskgettasklists")
+    assert fw.logins == 0
 
 
 # -- session expiry and errors ---------------------------------------------
@@ -119,15 +96,6 @@ def test_gives_up_when_the_new_session_expires_too(fw):
     with pytest.raises(client.SessionExpired):
         client.get_lists()
     assert fw.logins == 2
-
-
-def test_a_lost_session_cookie_means_logging_in_again(fw):
-    """No request goes out with a CSRF token but without the session it belongs to."""
-    client.login()
-    client._jar.clear(domain="127.0.0.1", path="/", name="JSESSIONID")
-    assert client.get_lists()
-    assert fw.logins == 2
-    assert all("JSESSIONID" in cookies for endpoint, _, cookies, _ in fw.calls if endpoint != "log2in")
 
 
 def test_an_http_error_is_a_familywall_error(fw):
@@ -228,7 +196,7 @@ def test_each_item_goes_to_its_suggested_category(fw):
         "Pesci": "",  # could be either: no guess
         "Detersivo": "",  # no suggestion: uncategorized
     }
-    ((_, form, _, _),) = fw.calls_to("taskgettasksuggestionswcat")
+    ((_, form, _),) = fw.calls_to("taskgettasksuggestionswcat")
     assert (form["tasklistType"], form["locale"]) == ("SHOPPING_LIST", "it_IT")
 
 
@@ -305,7 +273,7 @@ def test_only_changes_are_downloaded_after_the_first_time(fw):
     client.reset_session()
     client.add_items(["Pane"], IT)
     for endpoint in ("tasksync", "taskcategorysync"):
-        first, second = (form for _, form, _, _ in fw.calls_to(endpoint))
+        first, second = (form for _, form, _ in fw.calls_to(endpoint))
         assert "syncToken" not in first
         assert second["syncToken"] == str(start)  # the token the first answer gave
 
@@ -409,7 +377,7 @@ def test_when_the_list_cannot_be_read_items_are_added_anyway(fw):
 def test_a_moved_item_changes_category_and_nothing_else(fw):
     client.add_items(["Soap", "Milk"], "en_US")
     assert client.move_item("soap", "household", "en_US") == ("Soap", "Household")
-    ((_, form, _, _),) = fw.calls_to("taskmove")
+    ((_, form, _),) = fw.calls_to("taskmove")
     assert set(form) == {"taskId", "taskCategoryId", "partnerScope"}
     assert client.get_open_items() == [("Milk", "Dairy & Eggs"), ("Soap", "Household")]
 
