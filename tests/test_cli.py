@@ -186,11 +186,11 @@ def test_a_missing_dotenv_is_fine(tmp_path, monkeypatch):
 def test_dotenv_does_not_override_the_environment(tmp_path, monkeypatch):
     env_file = tmp_path / ".env"
     env_file.write_text(
-        "# comment\nFW_LIST_NAME=from-file\nFW_LIST_ID = abc \nnot a pair\n", encoding="utf-8"
+        "# comment\nFW_LIST_NAME=from-file\nFW_SPLIT_AND = abc \nnot a pair\n", encoding="utf-8"
     )
     monkeypatch.setenv("FW_LIST_NAME", "from-env")
-    monkeypatch.delenv("FW_LIST_ID", raising=False)
+    monkeypatch.delenv("FW_SPLIT_AND", raising=False)
     lambda_function._load_dotenv(str(env_file))
-    monkeypatch.setenv("FW_LIST_ID", os.environ["FW_LIST_ID"])  # undone after the test
+    monkeypatch.setenv("FW_SPLIT_AND", os.environ["FW_SPLIT_AND"])  # undone after the test
     assert os.environ["FW_LIST_NAME"] == "from-env"
-    assert os.environ["FW_LIST_ID"] == "abc"
+    assert os.environ["FW_SPLIT_AND"] == "abc"

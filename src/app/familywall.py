@@ -68,6 +68,22 @@ class AuthFailed(FamilyWallError):
     """Missing or wrong credentials."""
 
 
+class ListNotFound(FamilyWallError):
+    """No list to add to: none is called `name`, or without a name there is no shopping list."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__("list '%s' not found" % name if name else "no shopping list found")
+        self.name = name
+
+
+class ListAmbiguous(FamilyWallError):
+    """Several lists are called `name`: adding to one of them would be a guess."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__("more than one list is called '%s'" % name)
+        self.name = name
+
+
 @dataclass
 class TargetList:
     id: str  # metaId, e.g. "taskList/<family>_<n>"
@@ -401,29 +417,24 @@ def get_lists() -> list[dict[str, Any]]:
 def resolve_list() -> TargetList:
     """Return the list to add to.
 
-    FW_LIST_ID skips the lookup. Otherwise the list named FW_LIST_NAME, or the
-    family's built-in shopping list (the one with a systemId), or failing that
-    the first list of type SHOPPING_LIST.
+    The list named FW_LIST_NAME. If it is not set, the family's built-in shopping
+    list (the one with a systemId), or failing that the first shopping list.
     """
     if _state.target_list:
         return _state.target_list
 
-    configured_id = env("FW_LIST_ID").strip()
-    if configured_id:
-        _state.target_list = TargetList(configured_id, env("FW_LIST_NAME").strip() or None)
-        return _state.target_list
-
     lists = get_lists()
-    wanted = env("FW_LIST_NAME").strip().lower()
+    wanted = env("FW_LIST_NAME").strip()
     if wanted:
-        chosen = next((lst for lst in lists if str(lst.get("name", "")).strip().lower() == wanted), None)
-        if not chosen:
-            raise FamilyWallError("list '%s' not found" % wanted)
+        named = [lst for lst in lists if str(lst.get("name", "")).strip().lower() == wanted.lower()]
+        if len(named) > 1:
+            raise ListAmbiguous(wanted)
+        chosen = named[0] if named else None
     else:
         shopping = [lst for lst in lists if lst.get("taskListType") == SHOPPING_LIST]
         chosen = next((lst for lst in shopping if lst.get("systemId")), None) or next(iter(shopping), None)
-        if not chosen:
-            raise FamilyWallError("no shopping list found")
+    if not chosen:
+        raise ListNotFound(wanted)
 
     # The built-in list's name is internal ("SYS-CAT-SHOPPINGLIST"): never spoken.
     name = None if chosen.get("systemId") else str(chosen.get("name", "")) or None

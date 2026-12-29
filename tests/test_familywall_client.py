@@ -258,18 +258,6 @@ def test_the_log_says_how_long_each_call_took_and_nothing_private(fw, caplog):
 # -- choosing the list -----------------------------------------------------
 
 
-def test_a_configured_list_id_skips_the_lookup(fw, monkeypatch):
-    monkeypatch.setenv("FW_LIST_ID", "taskList/42_9")
-    monkeypatch.setenv("FW_LIST_NAME", "Casa")
-    assert client.resolve_list() == TargetList("taskList/42_9", "Casa")
-    assert fw.calls == []
-
-
-def test_a_configured_list_id_without_a_name_is_spoken_as_the_shopping_list(fw, monkeypatch):
-    monkeypatch.setenv("FW_LIST_ID", "taskList/42_9")
-    assert client.resolve_list() == TargetList("taskList/42_9", None)
-
-
 def test_without_configuration_the_built_in_shopping_list_is_used(fw):
     """The built-in shopping list (the one with a systemId) wins, even when another
     shopping list comes first."""

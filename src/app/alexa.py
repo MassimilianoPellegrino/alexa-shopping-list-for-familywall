@@ -124,6 +124,12 @@ def _handle_add(intent: dict[str, Any], locale: str | None, lang: Language, conv
     except familywall.AuthFailed:
         log.exception("login failed")
         return reply(lang.login_failed)
+    except familywall.ListNotFound as exc:
+        log.exception("no list to add to")
+        return reply(lang.list_not_found.format(name=say_name(exc.name, lang)) if exc.name else lang.no_list)
+    except familywall.ListAmbiguous as exc:
+        log.exception("no list to add to")
+        return reply(lang.list_ambiguous.format(name=say_name(exc.name, lang)))
     except familywall.FamilyWallError as exc:
         log.exception("FamilyWall error")
         if exc.added:

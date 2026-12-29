@@ -5,7 +5,6 @@ is the src/ folder: this file and the app package, standard library only.
 
 Environment variables:
   FW_EMAIL, FW_PASSWORD   FamilyWall credentials (required)
-  FW_LIST_ID              target list ID (optional; skips the list lookup)
   FW_LIST_NAME            exact list name (optional; default: the family's
                           built-in shopping list)
   ALEXA_SKILL_ID          amzn1.ask.skill.... (required: other skills are rejected)

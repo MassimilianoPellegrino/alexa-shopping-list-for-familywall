@@ -33,6 +33,9 @@ class Language:
     login_failed: str
     partly_added: str
     not_added: str
+    list_not_found: str  # no list has the name in FW_LIST_NAME
+    list_ambiguous: str  # several lists have it
+    no_list: str  # no name is set, and the family has no shopping list
     added: str
     anything_else: str  # follows a reply in a conversation: the microphone stays open
     anything_else_again: str  # if nothing is said after anything_else
@@ -91,6 +94,9 @@ ENGLISH = Language(
     login_failed="I can't sign in to Family Wall. Check the skill's email and password.",
     partly_added="I only added {items}, then Family Wall returned an error.",
     not_added="I couldn't add {items}. Please try again in a moment.",
+    list_not_found="I can't find the {name} list on Family Wall.",
+    list_ambiguous="There is more than one {name} list on Family Wall.",
+    no_list="I can't find a shopping list on Family Wall.",
     added="I added {items} {where}.",
     anything_else="Anything else?",
     anything_else_again="Anything else to add? Say for example: add bread. Or: stop.",
@@ -156,6 +162,9 @@ ITALIAN = Language(
     login_failed="Non riesco ad accedere a Family Wall. Controlla email e password della skill.",
     partly_added="Ho aggiunto solo {items}, poi Family Wall ha dato errore.",
     not_added="Non sono riuscito ad aggiungere {items}. Riprova tra poco.",
+    list_not_found="Non trovo la lista {name} su Family Wall.",
+    list_ambiguous="Su Family Wall ci sono più liste che si chiamano {name}.",
+    no_list="Non trovo una lista della spesa su Family Wall.",
     added="Ho aggiunto {items} {where}.",
     anything_else="Vuoi aggiungere altro?",
     anything_else_again="Vuoi aggiungere altro? Dimmi per esempio: aggiungi pane. Oppure: basta.",
