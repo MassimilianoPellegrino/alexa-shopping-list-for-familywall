@@ -89,6 +89,7 @@ class TargetList:
     id: str  # metaId, e.g. "taskList/<family>_<n>"
     name: str | None  # None for the family's built-in shopping list
     shopping: bool = True  # categories and suggestions only exist for shopping lists
+    created: bool = False  # by this very request
 
 
 @dataclass
@@ -97,6 +98,7 @@ class AddResult:
     list_name: str | None  # as TargetList.name
     category: str | None = None  # the category the user asked for, as named in FamilyWall
     category_created: bool = False  # no existing category matched, so it was created
+    list_created: bool = False
     already_there: list[str] = field(default_factory=list)  # not added: still to buy in the list
 
 
@@ -425,8 +427,9 @@ def _as_target(chosen: dict[str, Any]) -> TargetList:
 def named_list(spoken: str) -> TargetList:
     """The list the user named, matched like a category name.
 
-    Unlike a category, an unknown list is never created, and one of several that
-    match is never picked: in the wrong list, the family wouldn't see the item.
+    Unlike with a category, one of several that match is never picked, and an unknown
+    list is only created when the user agrees (see add_items()): in the wrong list,
+    the family wouldn't see the item.
     Built-in lists can't be named, as FamilyWall only gives their internal names.
     """
 
@@ -658,12 +661,34 @@ def create_category(name: str, list_id: str, locale: str) -> Category:
     return Category(str(result["metaId"]), str(result.get("name") or name))
 
 
+def create_list(name: str) -> TargetList:
+    """Create a shopping list for the whole family, with the fields the web app's form sends."""
+    result = _call("taskcreatelist", {"name": name, "taskListType": SHOPPING_LIST, "sharedToAll": "true"})
+    if not isinstance(result, dict) or not result.get("metaId"):
+        raise FamilyWallError("taskcreatelist returned no list")
+    log.info("list '%s' created", name)
+    _state.lists = []  # out of date now
+    return TargetList(str(result["metaId"]), str(result.get("name") or name), shopping=True, created=True)
+
+
+def _named_or_new_list(name: str) -> TargetList:
+    try:
+        return named_list(name)  # it may have been created in the meantime
+    except ListNotFound:
+        return create_list(name)
+
+
 def add_items(
-    items: list[str], locale: str, category: str | None = None, list_name: str | None = None
+    items: list[str],
+    locale: str,
+    category: str | None = None,
+    list_name: str | None = None,
+    create: bool = False,
 ) -> AddResult:
     """Add the items one by one, and say where they went.
 
     They go to the list that best matches `list_name`, or to resolve_list() without it.
+    If none matches, `create` creates it; otherwise ListNotFound is raised.
 
     An item still to buy in the list is not added again. Only the same name
     counts, ignoring case, accents and punctuation: a looser match could take
@@ -681,7 +706,10 @@ def add_items(
             for _ in range(PARALLEL - _state.idle.qsize()):
                 pool.submit(_open_ahead)
         _session()
-        target = pool.submit(named_list, list_name) if list_name else pool.submit(resolve_list)
+        if list_name:
+            target = pool.submit(_named_or_new_list if create else named_list, list_name)
+        else:
+            target = pool.submit(resolve_list)
         tasks = pool.submit(_known_tasks)
         known = pool.submit(get_categories, locale)
         suggested = pool.submit(lambda: [] if category else _suggestions(locale))
@@ -697,7 +725,7 @@ def _add(
     locale: str,
     category: str | None,
 ) -> AddResult:
-    result = AddResult(added=[], list_name=target.name)
+    result = AddResult(added=[], list_name=target.name, list_created=target.created)
     to_buy = {categories.normalize(str(t.get("text") or "")) for t in _still_open(tasks, target.id)} - {""}
     result.already_there = [text for text in items if categories.normalize(text) in to_buy]
     missing = [text for text in items if text not in result.already_there]

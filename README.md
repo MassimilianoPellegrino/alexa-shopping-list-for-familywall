@@ -102,10 +102,12 @@ sequenceDiagram
   nothing matches is a new category created, and Alexa says so (*"in the new Gifts
   category"*).
 - **Lists by voice.** *"add candles to the party list"* (*"aggiungi candele alla lista
-  festa"*) picks another list for that request. The spoken name is matched with the
-  same rules as a category, but an unknown list is never created, and if several fit,
-  nothing is added: in the wrong list, the family wouldn't see the item. The word
-  *list* (*lista*) is needed.
+  festa"*) picks another list for that request. The word *list* (*lista*) is needed.
+  The spoken name is matched with the same rules as a category, but in the wrong list
+  the family wouldn't see the item. So if several lists fit, nothing is added, and if
+  none does, Alexa asks first: *"I can't find the Party list on Family Wall. Do you want
+  me to create it?"* A *yes* creates a shopping list for the whole family and adds the
+  items to it.
 - **One sentence or a conversation.** *"Alexa, ask family wall to add milk"* or
   *"Alexa, open family wall and add milk"* (*"Alexa, avvia family wall e
   aggiungi latte"*) adds and ends. The confirmation names Family Wall: one that
