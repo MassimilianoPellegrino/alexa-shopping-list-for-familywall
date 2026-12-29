@@ -286,6 +286,42 @@ def test_an_unknown_list_name_is_an_error(fw, monkeypatch):
         client.resolve_list()
 
 
+@pytest.mark.parametrize("spoken", ["Lavori", "lavoro", "Spesa settimanale", "settimanale"])
+def test_a_named_list_is_matched_like_a_category(fw, spoken):
+    expected = "Lavori" if spoken.lower().startswith("lavor") else "Spesa settimanale"
+    assert client.named_list(spoken).name == expected
+
+
+def test_a_named_list_wins_over_the_configured_one_for_that_request_only(fw, monkeypatch):
+    monkeypatch.setenv("FW_LIST_NAME", "Spesa settimanale")
+    assert client.add_items(["Latte"], IT, list_name="Lavori").list_name == "Lavori"
+    assert client.add_items(["Latte"], IT).list_name == "Spesa settimanale"
+    assert fw.created == [("taskList/42_3", "Latte"), ("taskList/42_1", "Latte")]
+
+
+def test_a_misheard_name_that_fits_several_lists_is_an_error(fw):
+    fw.lists += [
+        {"metaId": "taskList/42_4", "name": "Casa al mare", "taskListType": "SHOPPING_LIST"},
+        {"metaId": "taskList/42_5", "name": "Casa in montagna", "taskListType": "SHOPPING_LIST"},
+    ]
+    assert client.named_list("casa al mare").id == "taskList/42_4"
+    with pytest.raises(client.ListAmbiguous):
+        client.named_list("casa")
+
+
+def test_a_list_created_while_the_lambda_is_warm_is_found(fw):
+    client.named_list("Lavori")
+    client.named_list("Lavori")
+    assert len(fw.calls_to("taskgettasklists")) == 1
+    fw.lists.append({"metaId": "taskList/42_4", "name": "Festa", "taskListType": "OTHER"})
+    assert client.named_list("Festa").id == "taskList/42_4"
+
+
+def test_a_built_in_list_is_not_matched_by_its_internal_name(fw):
+    with pytest.raises(client.ListNotFound):
+        client.named_list("shoppinglist")
+
+
 def test_no_shopping_list_is_an_error(fw):
     fw.lists = [lst for lst in fw.lists if lst["taskListType"] != "SHOPPING_LIST"]
     with pytest.raises(client.FamilyWallError, match="no shopping list"):

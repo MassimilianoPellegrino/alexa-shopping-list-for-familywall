@@ -48,15 +48,19 @@ def test_english_does_not_split_inside_words():
     ],
 )
 def test_english_category_forms(spoken):
-    assert parse_request(spoken, ENGLISH) == (["Milk", "Butter"], "Dairy")
+    assert parse_request(spoken, ENGLISH) == (["Milk", "Butter"], "Dairy", None)
 
 
 def test_english_the_last_preposition_starts_the_category():
-    assert parse_request("cheese on toast to the snacks category", ENGLISH) == (["Cheese on toast"], "Snacks")
+    assert parse_request("cheese on toast to the snacks category", ENGLISH) == (
+        ["Cheese on toast"],
+        "Snacks",
+        None,
+    )
 
 
 def test_english_without_a_category():
-    assert parse_request("milk in a bottle", ENGLISH) == (["Milk in a bottle"], None)
+    assert parse_request("milk in a bottle", ENGLISH) == (["Milk in a bottle"], None, None)
 
 
 @pytest.mark.parametrize(
@@ -70,7 +74,7 @@ def test_english_without_a_category():
     ],
 )
 def test_english_drops_articles_and_a_leading_yes(spoken, items):
-    assert parse_request(spoken, ENGLISH) == (items, None)
+    assert parse_request(spoken, ENGLISH) == (items, None, None)
 
 
 @pytest.mark.parametrize(
@@ -90,11 +94,11 @@ def test_english_drops_articles_and_a_leading_yes(spoken, items):
     ],
 )
 def test_english_drops_trailing_polite_words(spoken, items, category):
-    assert parse_request(spoken, ENGLISH) == (items, category)
+    assert parse_request(spoken, ENGLISH) == (items, category, None)
 
 
 def test_english_a_yes_alone_is_nothing_to_add():
-    assert parse_request("yes", ENGLISH) == ([], None)
+    assert parse_request("yes", ENGLISH) == ([], None, None)
 
 
 def test_english_split_on_and_can_be_turned_off(monkeypatch):
@@ -169,7 +173,7 @@ def test_italian_an_item_that_is_only_an_article_stays():
 
 
 def test_italian_drops_the_article_before_a_category():
-    assert parse_request("il latte nella categoria colazione", ITALIAN) == (["Latte"], "Colazione")
+    assert parse_request("il latte nella categoria colazione", ITALIAN) == (["Latte"], "Colazione", None)
 
 
 @pytest.mark.parametrize(
@@ -177,7 +181,7 @@ def test_italian_drops_the_article_before_a_category():
     ["sì pane", "sì, pane", "si aggiungi pane", "sì, aggiungi il pane", "ok metti pane", "Ok, pane"],
 )
 def test_italian_drops_a_leading_yes(spoken):
-    assert parse_request(spoken, ITALIAN) == (["Pane"], None)
+    assert parse_request(spoken, ITALIAN) == (["Pane"], None, None)
 
 
 @pytest.mark.parametrize(
@@ -196,7 +200,7 @@ def test_italian_drops_a_leading_yes(spoken):
     ],
 )
 def test_italian_drops_trailing_polite_words(spoken, items, category):
-    assert parse_request(spoken, ITALIAN) == (items, category)
+    assert parse_request(spoken, ITALIAN) == (items, category, None)
 
 
 def test_english_and_italian_polite_words_take_their_conjunction_away(monkeypatch):
@@ -206,7 +210,7 @@ def test_english_and_italian_polite_words_take_their_conjunction_away(monkeypatc
 
 
 def test_italian_a_yes_alone_is_nothing_to_add():
-    assert parse_request("sì", ITALIAN) == ([], None)
+    assert parse_request("sì", ITALIAN) == ([], None, None)
 
 
 def test_italian_keeps_words_that_only_start_like_yes():
@@ -244,26 +248,72 @@ def test_italian_join(items, spoken):
     ],
 )
 def test_italian_category_forms(spoken):
-    assert parse_request(spoken, ITALIAN) == (["Latte", "Burro"], "Latticini")
+    assert parse_request(spoken, ITALIAN) == (["Latte", "Burro"], "Latticini", None)
 
 
 def test_italian_a_category_name_keeps_its_e():
     assert parse_request("mozzarella nella categoria latte e formaggi", ITALIAN) == (
         ["Mozzarella"],
         "Latte e formaggi",
+        None,
     )
 
 
+@pytest.mark.parametrize(
+    "spoken, expected",
+    [
+        ("milk to the party list", (["Milk"], None, "Party")),
+        ("milk and bread on my party shopping list please", (["Milk", "Bread"], None, "Party")),
+        ("milk to the list called summer party", (["Milk"], None, "Summer party")),
+        ("milk to the to do list", (["Milk"], None, "To do")),
+        ("milk to the party list on family wall", (["Milk"], None, "Party")),
+        ("milk to the dairy category on the party list", (["Milk"], "Dairy", "Party")),
+        ("milk to the party list in the dairy category", (["Milk"], "Dairy", "Party")),
+        ("to the party list", ([], None, "Party")),
+        # The default list, not one with a name
+        ("milk to the family wall shopping list", (["Milk"], None, None)),
+        ("milk to my grocery list on family wall", (["Milk"], None, None)),
+        # Not a list
+        ("milk to party", (["Milk to party"], None, None)),
+    ],
+)
+def test_english_a_list_can_be_named(spoken, expected):
+    assert parse_request(spoken, ENGLISH) == expected
+
+
+@pytest.mark.parametrize(
+    "spoken, expected",
+    [
+        ("candele alla lista festa", (["Candele"], None, "Festa")),
+        ("candele e torta nella mia lista festa grazie", (["Candele", "Torta"], None, "Festa")),
+        ("latte alla lista della spesa casa al mare", (["Latte"], None, "Casa al mare")),
+        ("latte alla lista casa al mare di family wall", (["Latte"], None, "Casa al mare")),
+        ("latte alla lista casa al mare nella categoria frutta", (["Latte"], "Frutta", "Casa al mare")),
+        ("latte nella categoria frutta alla lista casa al mare", (["Latte"], "Frutta", "Casa al mare")),
+        ("alla lista festa", ([], None, "Festa")),
+        # The default list, not one with a name
+        ("latte alla lista della spesa di family wall", (["Latte"], None, None)),
+        ("latte alla lista di family wall", (["Latte"], None, None)),
+        ("latte alla lista degli acquisti", (["Latte"], None, None)),
+        # Not a list
+        ("latte a festa", (["Latte a festa"], None, None)),
+        ("latte in lista e pane", (["Latte in lista", "Pane"], None, None)),
+    ],
+)
+def test_italian_a_list_can_be_named(spoken, expected):
+    assert parse_request(spoken, ITALIAN) == expected
+
+
 def test_italian_without_a_category():
-    assert parse_request("latte, pane e uova alla lista", ITALIAN) == (["Latte", "Pane", "Uova"], None)
+    assert parse_request("latte, pane e uova alla lista", ITALIAN) == (["Latte", "Pane", "Uova"], None, None)
 
 
 def test_italian_a_category_without_items_leaves_nothing_to_add():
-    assert parse_request("nella categoria frutta", ITALIAN) == ([], "Frutta")
+    assert parse_request("nella categoria frutta", ITALIAN) == ([], "Frutta", None)
 
 
 def test_italian_an_empty_category_name_is_no_category():
-    assert parse_request("latte nella categoria", ITALIAN) == (["Latte"], None)
+    assert parse_request("latte nella categoria", ITALIAN) == (["Latte"], None, None)
 
 
 def test_italian_reads_ampersands_as_e():

@@ -1,7 +1,7 @@
-"""Match spoken words to FamilyWall categories and suggestions.
+"""Match spoken words to FamilyWall categories, lists and suggestions.
 
 Pure text functions, no network: the FamilyWall client feeds them the
-categories and suggestions it downloads.
+categories, lists and suggestions it downloads.
 
 Matching works on "stems": lowercase, no accents, no punctuation or emoji,
 filler words dropped, and each word cut before its final vowels (after a
@@ -120,42 +120,45 @@ def best_match(spoken: str, categories: list[Category]) -> Category | None:
     preferring the shortest; a name whose words sound almost the same
     ("formagi" -> "Latte & Formaggi").
     """
-    return _match(spoken, [(c.name, c) for c in categories]) or _match(
+    found = matches(spoken, [(c.name, c) for c in categories]) or matches(
         spoken, [(s, c) for c in categories for s in c.synonyms]
     )
+    return found[0] if found else None
 
 
-def _match(spoken: str, labels: list[tuple[str, Category]]) -> Category | None:
+def matches[T](spoken: str, labels: list[tuple[str, T]]) -> list[T]:
+    """What the first of best_match()'s rules to find something finds, the best one first."""
     said = normalize(spoken)
     said_stems = stems(spoken)
     if not said:
-        return None
+        return []
 
-    for label, cat in labels:
-        if normalize(label) == said:
-            return cat
-    for label, cat in labels:
-        if stems(label) == said_stems:
-            return cat
+    same_name = [value for label, value in labels if normalize(label) == said]
+    if same_name:
+        return same_name
+    same_words = [value for label, value in labels if stems(label) == said_stems]
+    if same_words:
+        return same_words
 
     meaningful = [s for s in said_stems if len(s) >= _MIN_LEN]
     if not meaningful:
-        return None
+        return []
 
-    containing = [(len(stems(label)), cat) for label, cat in labels if set(meaningful) <= set(stems(label))]
+    containing = [
+        (len(stems(label)), value) for label, value in labels if set(meaningful) <= set(stems(label))
+    ]
     if containing:
-        return min(containing, key=lambda pair: pair[0])[1]
+        return [value for _, value in sorted(containing, key=lambda pair: pair[0])]
 
     if any(len(s) < _FUZZY_LEN for s in meaningful):
-        return None
-    best: Category | None = None
-    best_score = 0.0
-    for label, cat in labels:
+        return []
+    similar: list[tuple[float, T]] = []
+    for label, value in labels:
         words = [w for w in stems(label) if len(w) >= _FUZZY_LEN]
         if not words:
             continue
         # Every word said must sound like some word of the label.
         score = min(max(difflib.SequenceMatcher(None, s, w).ratio() for w in words) for s in meaningful)
-        if score >= _FUZZY and score > best_score:
-            best, best_score = cat, score
-    return best
+        if score >= _FUZZY:
+            similar.append((score, value))
+    return [value for _, value in sorted(similar, key=lambda pair: -pair[0])]

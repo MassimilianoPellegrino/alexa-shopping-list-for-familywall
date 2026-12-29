@@ -183,6 +183,32 @@ def test_a_family_without_a_shopping_list_is_told(fw, locale, reply):
     assert speech(lambda_handler(intent("AddItemIntent", item="milk", locale=locale))) == reply
 
 
+@pytest.mark.parametrize(
+    "locale, said, new, reply",
+    [
+        ("en-US", "milk to the lavori list", True, "I added Milk to the Lavori list on Family Wall."),
+        (IT, "latte alla lista lavori", True, "Ho aggiunto Latte alla lista Lavori di Family Wall."),
+        (IT, "latte alla lista lavori", False, "Ho aggiunto Latte alla lista Lavori. Vuoi aggiungere altro?"),
+    ],
+)
+def test_the_list_can_be_named_in_the_sentence(fw, locale, said, new, reply):
+    assert speech(lambda_handler(intent("AddItemIntent", item=said, new=new, locale=locale))) == reply
+    assert [list_id for list_id, _ in fw.created] == ["taskList/42_3"]
+
+
+def test_a_list_and_a_category_can_be_named_together(fw):
+    said = "burro alla lista settimanale nella categoria formaggi"
+    assert speech(lambda_handler(intent("AddItemIntent", item=said, locale=IT))) == (
+        "Ho aggiunto Burro alla lista Spesa settimanale di Family Wall, nella categoria Latte e Formaggi."
+    )
+
+
+def test_a_list_that_does_not_exist_is_never_created(fw):
+    response = lambda_handler(intent("AddItemIntent", item="latte alla lista vacanze", locale=IT))
+    assert speech(response) == "Non trovo la lista Vacanze su Family Wall."
+    assert fw.created == []
+
+
 def test_an_existing_category_is_confirmed(fw):
     response = lambda_handler(
         intent("AddItemIntent", item="burro e panna nella categoria formaggi", locale=IT)
