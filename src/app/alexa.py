@@ -6,6 +6,10 @@ Each request carries its locale: the replies and the parsing follow it
 A one-shot request ("ask family wall to add milk") ends after the reply. In a
 conversation the user opened ("open family wall"), the skill asks for more after
 each addition, until the user says no or stop.
+
+When the user names a list that doesn't exist, the skill asks whether to create it.
+The request waits for the answer in the session attributes, which Alexa sends back
+with the next request.
 """
 
 import logging
@@ -14,12 +18,14 @@ from typing import Any
 from app import familywall
 from app.config import env
 from app.languages import Language, familywall_locale, for_locale
-from app.speech import join_items, parse_request, say_name
+from app.speech import Request, join_items, parse_request, say_name
 
 log = logging.getLogger(__name__)
 
 Event = dict[str, Any]
 Response = dict[str, Any]
+
+WAITING = "waiting_for_list"  # the session attribute with the request to complete
 
 
 def reply(text: str, end: bool = True, reprompt: str | None = None) -> Response:
@@ -104,7 +110,11 @@ def _outcome(result: familywall.AddResult, lang: Language, conversation: bool) -
         template = lang.already_there[len(result.already_there) > 1]
         return template.format(items=join_items(result.already_there, lang), where=where.format(name=name))
 
-    where = (lang.to_shopping_list if name is None else lang.to_named_list)[single_sentence].format(name=name)
+    if result.list_created:
+        places = lang.to_new_list
+    else:
+        places = lang.to_shopping_list if name is None else lang.to_named_list
+    where = places[single_sentence].format(name=name)
     added = join_items(result.added, lang)
     if result.category is None:
         text = lang.added.format(items=added, where=where)
@@ -114,17 +124,45 @@ def _outcome(result: familywall.AddResult, lang: Language, conversation: bool) -
     return text + _also_there(result.already_there, lang)
 
 
+def _ask_to_create_list(wanted: Request, lang: Language, conversation: bool) -> Response:
+    name = say_name(wanted.list_name or "", lang)
+    question = "%s %s" % (lang.list_not_found.format(name=name), lang.create_list)
+    response = reply(question, end=False, reprompt=question)
+    response["sessionAttributes"] = {WAITING: {**wanted._asdict(), "conversation": conversation}}
+    return response
+
+
+def _waiting(event: Event) -> tuple[Request, bool] | None:
+    """The request waiting for a list to be created, and whether it came in a conversation."""
+    waiting = (event.get("session", {}).get("attributes") or {}).get(WAITING)
+    if not waiting:
+        return None
+    return Request(waiting["items"], waiting["category"], waiting["list_name"]), waiting["conversation"]
+
+
 def _handle_add(intent: dict[str, Any], locale: str | None, lang: Language, conversation: bool) -> Response:
     slot = (intent.get("slots") or {}).get("item") or {}
-    items, category, list_name = parse_request(slot.get("value"), lang)
-    if not items:
+    wanted = parse_request(slot.get("value"), lang)
+    if not wanted.items:
         return _ask(lang.nothing_to_add, lang)
+    return _add(wanted, locale, lang, conversation)
+
+
+def _add(
+    wanted: Request, locale: str | None, lang: Language, conversation: bool, create_list: bool = False
+) -> Response:
+    items = wanted.items
     try:
-        result = familywall.add_items(items, familywall_locale(locale), category, list_name)
+        result = familywall.add_items(
+            items, familywall_locale(locale), wanted.category, wanted.list_name, create=create_list
+        )
     except familywall.AuthFailed:
         log.exception("login failed")
         return reply(lang.login_failed)
     except familywall.ListNotFound as exc:
+        if wanted.list_name:
+            log.info("%s: asking whether to create it", exc)
+            return _ask_to_create_list(wanted, lang, conversation)
         log.exception("no list to add to")
         return reply(lang.list_not_found.format(name=say_name(exc.name, lang)) if exc.name else lang.no_list)
     except familywall.ListAmbiguous as exc:
@@ -164,10 +202,16 @@ def handle(event: Event) -> Response:
         return _ask(lang.launch, lang)
     if request_type == "IntentRequest":
         intent = request.get("intent", {})
-        if name == "AddItemIntent":
+        waiting = _waiting(event)
+        if name == "AddItemIntent":  # also instead of answering: the waiting request is dropped
             return _handle_add(intent, locale, lang, _in_conversation(event))
         if name == "AMAZON.HelpIntent":
             return _ask(lang.help, lang)
+        if waiting and name == "AMAZON.YesIntent":
+            wanted, conversation = waiting
+            return _add(wanted, locale, lang, conversation, create_list=True)
+        if waiting and name == "AMAZON.NoIntent":
+            return _done(lang.list_not_created, lang, conversation=waiting[1])
         if name == "AMAZON.YesIntent":  # "yes" to "Anything else?"
             return _ask(lang.ask_again, lang)
         if name in (
@@ -177,5 +221,7 @@ def handle(event: Event) -> Response:
             "AMAZON.NavigateHomeIntent",
         ):
             return reply(lang.goodbye)
+        if waiting:  # neither yes nor no: the question again
+            return _ask_to_create_list(waiting[0], lang, waiting[1])
         return _ask(lang.not_understood, lang)
     return {"version": "1.0", "response": {}}  # SessionEndedRequest etc.

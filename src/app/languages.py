@@ -35,6 +35,8 @@ class Language:
     partly_added: str
     not_added: str
     list_not_found: str  # no list has the name said, or the one in FW_LIST_NAME
+    create_list: str  # follows list_not_found when the user named the list
+    list_not_created: str  # after a "no" to create_list
     list_ambiguous: str  # several lists have it
     no_list: str  # no name is set, and the family has no shopping list
     added: str
@@ -47,6 +49,7 @@ class Language:
     # Family Wall tells them apart.
     to_shopping_list: tuple[str, str]
     to_named_list: tuple[str, str]
+    to_new_list: tuple[str, str]
     # The items not added because they are still to buy: (one item, several items)
     already_there: tuple[str, str]  # when nothing was added
     also_there: tuple[str, str]  # after saying what was added
@@ -106,6 +109,8 @@ ENGLISH = Language(
     partly_added="I only added {items}, then Family Wall returned an error.",
     not_added="I couldn't add {items}. Please try again in a moment.",
     list_not_found="I can't find the {name} list on Family Wall.",
+    create_list="Do you want me to create it?",
+    list_not_created="Okay, I didn't add anything.",
     list_ambiguous="There is more than one {name} list on Family Wall.",
     no_list="I can't find a shopping list on Family Wall.",
     added="I added {items} {where}.",
@@ -115,6 +120,7 @@ ENGLISH = Language(
     added_in_new_category="I added {items} {where}, in the new {category} category.",
     to_shopping_list=("to the shopping list", "to the Family Wall shopping list"),
     to_named_list=("to the {name} list", "to the {name} list on Family Wall"),
+    to_new_list=("to the new {name} list", "to the new {name} list on Family Wall"),
     # "You have" fits one item and several, also when the item is a plural: "eggs"
     already_there=("You already have {items} {where}.", "You already have {items} {where}."),
     also_there=("You already had {items} on the list.", "You already had {items} on the list."),
@@ -129,7 +135,7 @@ ITALIAN = Language(
     # Also when it is all that was said, so it never becomes an item itself.
     trailing=re.compile(
         r"(?:^|\s+)(?:alla|nella|sulla|in)\s+(?:mia\s+)?"
-        r"(?:lista(?:\s+(?:della\s+spesa|(?:degli\s+)?acquisti))?|spesa)(?:\s+di\s+family\s*wall)?\s*$",
+        r"(?:lista(?:\s+(?:(?:della\s+)?spesa|(?:degli\s+)?acquisti|shopping))?|spesa)(?:\s+di\s+family\s*wall)?\s*$",
         re.IGNORECASE,
     ),
     # "... to the party list": "... alla lista festa", "... nella mia lista della spesa festa".
@@ -182,6 +188,8 @@ ITALIAN = Language(
     partly_added="Ho aggiunto solo {items}, poi Family Wall ha dato errore.",
     not_added="Non sono riuscito ad aggiungere {items}. Riprova tra poco.",
     list_not_found="Non trovo la lista {name} su Family Wall.",
+    create_list="Vuoi che la crei?",
+    list_not_created="Ok, non ho aggiunto niente.",
     list_ambiguous="Su Family Wall ci sono più liste che si chiamano {name}.",
     no_list="Non trovo una lista della spesa su Family Wall.",
     added="Ho aggiunto {items} {where}.",
@@ -191,6 +199,7 @@ ITALIAN = Language(
     added_in_new_category="Ho aggiunto {items} {where}, nella nuova categoria {category}.",
     to_shopping_list=("alla lista della spesa", "alla lista della spesa di Family Wall"),
     to_named_list=("alla lista {name}", "alla lista {name} di Family Wall"),
+    to_new_list=("alla nuova lista {name}", "alla nuova lista {name} di Family Wall"),
     already_there=("{items} è già {where}.", "{items} sono già {where}."),
     also_there=("{items} era già nella lista.", "{items} erano già nella lista."),
     in_shopping_list=("nella lista della spesa", "nella lista della spesa di Family Wall"),

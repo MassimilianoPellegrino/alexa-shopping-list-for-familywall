@@ -203,10 +203,93 @@ def test_a_list_and_a_category_can_be_named_together(fw):
     )
 
 
-def test_a_list_that_does_not_exist_is_never_created(fw):
-    response = lambda_handler(intent("AddItemIntent", item="latte alla lista vacanze", locale=IT))
-    assert speech(response) == "Non trovo la lista Vacanze su Family Wall."
-    assert fw.created == []
+def _name_an_unknown_list(said="candeline alla lista festa", locale=IT, new=True):
+    return lambda_handler(intent("AddItemIntent", item=said, locale=locale, new=new))
+
+
+@pytest.mark.parametrize(
+    "locale, said, question, reply",
+    [
+        (
+            "en-US",
+            "candles to the party list",
+            "I can't find the Party list on Family Wall. Do you want me to create it?",
+            "I added Candles to the new Party list on Family Wall.",
+        ),
+        (
+            IT,
+            "candeline alla lista festa",
+            "Non trovo la lista Festa su Family Wall. Vuoi che la crei?",
+            "Ho aggiunto Candeline alla nuova lista Festa di Family Wall.",
+        ),
+        (
+            IT,
+            "burro nella categoria formaggi alla lista festa",
+            "Non trovo la lista Festa su Family Wall. Vuoi che la crei?",
+            "Ho aggiunto Burro alla nuova lista Festa di Family Wall, nella categoria Latte e Formaggi.",
+        ),
+    ],
+)
+def test_an_unknown_list_is_created_on_a_yes(fw, locale, said, question, reply):
+    asked = _name_an_unknown_list(said, locale)
+    assert (speech(asked), ends_session(asked)) == (question, False)
+    assert (fw.created_lists, fw.created) == ([], [])
+    done = lambda_handler(intent("AMAZON.YesIntent", locale=locale, after=asked))
+    assert (speech(done), ends_session(done)) == (reply, True)
+    assert [list_id for list_id, _ in fw.created] == [fw.lists[-1]["metaId"]]
+    assert "sessionAttributes" not in done
+
+
+def test_an_unknown_list_is_not_created_on_a_no(fw):
+    asked = _name_an_unknown_list()
+    response = lambda_handler(intent("AMAZON.NoIntent", locale=IT, after=asked))
+    assert (speech(response), ends_session(response)) == ("Ok, non ho aggiunto niente.", True)
+    assert (fw.created_lists, fw.created) == ([], [])
+
+
+def test_in_a_conversation_the_skill_asks_for_more_after_the_answer(fw):
+    asked = _name_an_unknown_list(new=False)
+    no = lambda_handler(intent("AMAZON.NoIntent", locale=IT, after=asked))
+    assert (speech(no), ends_session(no)) == ("Ok, non ho aggiunto niente. Vuoi aggiungere altro?", False)
+    yes = lambda_handler(intent("AMAZON.YesIntent", locale=IT, after=asked))
+    assert speech(yes) == "Ho aggiunto Candeline alla nuova lista Festa. Vuoi aggiungere altro?"
+    more = lambda_handler(intent("AMAZON.YesIntent", locale=IT, after=yes))
+    assert speech(more) == "Cosa vuoi aggiungere?"
+    assert len(fw.created_lists) == 1
+
+
+def test_an_unclear_answer_repeats_the_question(fw):
+    asked = _name_an_unknown_list()
+    again = lambda_handler(intent("AMAZON.FallbackIntent", locale=IT, after=asked))
+    assert again == asked
+    assert fw.created_lists == []
+
+
+def test_another_request_instead_of_an_answer_drops_the_first(fw):
+    asked = _name_an_unknown_list()
+    response = lambda_handler(intent("AddItemIntent", item="pane", locale=IT, after=asked))
+    assert speech(response) == "Ho aggiunto Pane alla lista della spesa. Vuoi aggiungere altro?"
+    assert "sessionAttributes" not in response
+    assert fw.created_lists == []
+
+
+def test_stop_instead_of_an_answer_ends(fw):
+    response = lambda_handler(intent("AMAZON.StopIntent", locale=IT, after=_name_an_unknown_list()))
+    assert (speech(response), ends_session(response)) == ("Ok, a presto.", True)
+    assert fw.created_lists == []
+
+
+def test_a_list_that_cannot_be_created_is_reported(fw):
+    asked = _name_an_unknown_list()
+    fw.http_errors["taskcreatelist"] = 500
+    response = lambda_handler(intent("AMAZON.YesIntent", locale=IT, after=asked))
+    assert speech(response) == "Non sono riuscito ad aggiungere Candeline. Riprova tra poco."
+
+
+def test_the_configured_list_is_never_offered_for_creation(fw, monkeypatch):
+    monkeypatch.setenv("FW_LIST_NAME", "Vacanze")
+    response = lambda_handler(intent("AddItemIntent", item="latte", locale=IT))
+    assert (speech(response), ends_session(response)) == ("Non trovo la lista Vacanze su Family Wall.", True)
 
 
 def test_an_existing_category_is_confirmed(fw):

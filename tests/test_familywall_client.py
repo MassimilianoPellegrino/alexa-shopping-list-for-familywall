@@ -317,6 +317,28 @@ def test_a_list_created_while_the_lambda_is_warm_is_found(fw):
     assert client.named_list("Festa").id == "taskList/42_4"
 
 
+def test_a_list_is_created_for_the_whole_family(fw):
+    result = client.add_items(["Candeline"], IT, list_name="Festa", create=True)
+    assert (result.list_name, result.list_created, result.added) == ("Festa", True, ["Candeline"])
+    form = {"name": "Festa", "taskListType": "SHOPPING_LIST", "sharedToAll": "true"}
+    assert [form | sent for sent in fw.created_lists] == fw.created_lists
+    assert fw.created == [(fw.lists[-1]["metaId"], "Candeline")]
+    assert client.named_list("festa").id == fw.lists[-1]["metaId"]
+
+
+def test_a_list_that_exists_by_now_is_not_created_twice(fw):
+    result = client.add_items(["Latte"], IT, list_name="Lavori", create=True)
+    assert (result.list_name, result.list_created) == ("Lavori", False)
+    assert fw.created_lists == []
+
+
+def test_a_list_that_cannot_be_created_is_an_error(fw):
+    fw.odd_answers["taskcreatelist"] = {}
+    with pytest.raises(client.FamilyWallError):
+        client.add_items(["Latte"], IT, list_name="Festa", create=True)
+    assert fw.created == []
+
+
 def test_a_built_in_list_is_not_matched_by_its_internal_name(fw):
     with pytest.raises(client.ListNotFound):
         client.named_list("shoppinglist")

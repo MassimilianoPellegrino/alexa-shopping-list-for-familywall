@@ -116,6 +116,7 @@ class FakeFamilyWall:
         for item in self.tasks + self.categories:
             self._touch(item)
         self.task_categories = {}  # task text -> taskCategoryId it was created with
+        self.created_lists = []  # form of every taskcreatelist
         self.created_categories = []  # form of every taskcategoryput
         self.web_config = 'var FizConfig = {\n  BASIC_AUTHORIZATION:"%s"\n};' % CLIENT_ID
         self.tokens = set()  # the valid access tokens
@@ -280,6 +281,15 @@ class FakeFamilyWall:
             self._sync(req, self.categories, form)
         elif endpoint == "tasksync":
             self._sync(req, self.tasks, form)
+        elif endpoint == "taskcreatelist":
+            self.created_lists.append(form)
+            new_list = {
+                "metaId": "taskList/%s_%d" % (FAMILY, next(self._ids) + 100000),
+                "name": form["name"],
+                "taskListType": form["taskListType"],
+            }
+            self.lists.append(new_list)
+            self._json(req, _ok(new_list))
         elif endpoint == "taskcategoryput":
             if not form.get("name"):
                 self._json(req, _rejected("cat without a name"))

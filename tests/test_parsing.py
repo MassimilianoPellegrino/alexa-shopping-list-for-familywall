@@ -295,6 +295,9 @@ def test_english_a_list_can_be_named(spoken, expected):
         ("latte alla lista della spesa di family wall", (["Latte"], None, None)),
         ("latte alla lista di family wall", (["Latte"], None, None)),
         ("latte alla lista degli acquisti", (["Latte"], None, None)),
+        ("latte alla lista spesa", (["Latte"], None, None)),
+        ("latte alla lista shopping", (["Latte"], None, None)),
+        ("latte alla lista spesa casa al mare", (["Latte"], None, "Spesa casa al mare")),
         # Not a list
         ("latte a festa", (["Latte a festa"], None, None)),
         ("latte in lista e pane", (["Latte in lista", "Pane"], None, None)),

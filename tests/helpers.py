@@ -4,11 +4,15 @@ SKILL_ID = "amzn1.ask.skill.test-skill"
 USER_ID = "amzn1.ask.account.test-user"
 
 
-def alexa_event(request, skill_id=SKILL_ID, user_id=USER_ID, new=True):
-    """new=False: a request inside a conversation the user opened earlier."""
+def alexa_event(request, skill_id=SKILL_ID, user_id=USER_ID, new=True, after=None):
+    """new=False: a request inside a conversation the user opened earlier.
+
+    after: the skill's previous response, whose session attributes Alexa sends back.
+    """
     return {
         "session": {
-            "new": new,
+            "new": new and after is None,
+            "attributes": (after or {}).get("sessionAttributes", {}),
             "application": {"applicationId": skill_id},
             "user": {"userId": user_id},
         },
