@@ -153,6 +153,36 @@ def test_a_named_list_is_said_by_name(fw, monkeypatch):
     assert speech(response) == "Ho aggiunto Latte alla lista Spesa settimanale di Family Wall."
 
 
+@pytest.mark.parametrize(
+    "locale, name, reply",
+    [
+        ("en-US", "Party", "I can't find the Party list on Family Wall."),
+        ("en-US", "lavori", "There is more than one lavori list on Family Wall."),
+        (IT, "Festa", "Non trovo la lista Festa su Family Wall."),
+        (IT, "Lavori", "Su Family Wall ci sono più liste che si chiamano Lavori."),
+    ],
+)
+def test_nothing_is_added_when_the_named_list_is_not_certain(fw, monkeypatch, locale, name, reply):
+    fw.lists.append({"metaId": "taskList/42_4", "name": "Lavori", "taskListType": "SHOPPING_LIST"})
+    monkeypatch.setenv("FW_LIST_NAME", name)
+    response = lambda_handler(intent("AddItemIntent", item="milk", locale=locale))
+    assert speech(response) == reply
+    assert ends_session(response)
+    assert fw.created == []
+
+
+@pytest.mark.parametrize(
+    "locale, reply",
+    [
+        ("en-US", "I can't find a shopping list on Family Wall."),
+        (IT, "Non trovo una lista della spesa su Family Wall."),
+    ],
+)
+def test_a_family_without_a_shopping_list_is_told(fw, locale, reply):
+    fw.lists = [lst for lst in fw.lists if lst["taskListType"] != "SHOPPING_LIST"]
+    assert speech(lambda_handler(intent("AddItemIntent", item="milk", locale=locale))) == reply
+
+
 def test_an_existing_category_is_confirmed(fw):
     response = lambda_handler(
         intent("AddItemIntent", item="burro e panna nella categoria formaggi", locale=IT)

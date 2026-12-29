@@ -111,9 +111,9 @@ sequenceDiagram
   bread"* needs neither *Alexa* nor the skill's name, until the user says *no*
   or *stop*. Answering *"yes, add bread"* (*"sì, aggiungi pane"*) adds the bread
   at once.
-- **Honest replies.** Wrong credentials, FamilyWall being down and partial failures
-  each get their own spoken message (*"I only added Milk, then Family Wall returned
-  an error."*).
+- **Honest replies.** Wrong credentials, a list that can't be found, FamilyWall being
+  down and partial failures each get their own spoken message (*"I only added Milk,
+  then Family Wall returned an error."*).
 - **Resilient session handling.** An expired FamilyWall session is renewed once,
   transparently.
 - **Fail-closed access control.** Requests are rejected unless both the skill ID and
@@ -326,16 +326,14 @@ delete the `aws-sam-cli-managed-default` stack in the CloudFormation console.
 ## Configuration
 
 Settings are environment variables on the Lambda, never in the code. With the SAM
-template they come from its parameters, except `FW_LIST_ID` and `FW_BASE_URL`, which it
-leaves unset.
+template they come from its parameters, except `FW_BASE_URL`, which it leaves unset.
 
 | Variable | Purpose |
 |---|---|
 | `FW_EMAIL`, `FW_PASSWORD` | FamilyWall credentials (required) |
 | `ALEXA_SKILL_ID` | accept requests from this skill only (required) |
 | `ALEXA_USER_IDS` | accept requests from these Alexa users only, comma separated (required) |
-| `FW_LIST_ID` | target list ID; if missing, the list is looked up |
-| `FW_LIST_NAME` | list name, also spoken in the reply; default: the built-in shopping list |
+| `FW_LIST_NAME` | exact name of the list, whatever the capitals; default: the built-in shopping list. If no list, or more than one, has that name, nothing is added and Alexa says why |
 | `FW_SPLIT_AND` | `true` (default): "milk and bread" becomes two items |
 | `FW_BASE_URL` | FamilyWall API address; default `https://api.familywall.com` |
 
