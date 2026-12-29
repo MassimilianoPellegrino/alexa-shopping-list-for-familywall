@@ -116,11 +116,11 @@ def _outcome(result: familywall.AddResult, lang: Language, conversation: bool) -
 
 def _handle_add(intent: dict[str, Any], locale: str | None, lang: Language, conversation: bool) -> Response:
     slot = (intent.get("slots") or {}).get("item") or {}
-    items, category = parse_request(slot.get("value"), lang)
+    items, category, list_name = parse_request(slot.get("value"), lang)
     if not items:
         return _ask(lang.nothing_to_add, lang)
     try:
-        result = familywall.add_items(items, familywall_locale(locale), category=category)
+        result = familywall.add_items(items, familywall_locale(locale), category, list_name)
     except familywall.AuthFailed:
         log.exception("login failed")
         return reply(lang.login_failed)

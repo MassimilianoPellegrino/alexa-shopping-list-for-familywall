@@ -145,7 +145,8 @@ class _State:
     prepared: tuple[float, Future[str]] | None = None
     # open connections no call is using, each with the time.monotonic() of its last call
     idle: queue.LifoQueue[tuple[float, http.client.HTTPConnection]] = field(default_factory=queue.LifoQueue)
-    target_list: TargetList | None = None  # the list to add to
+    target_list: TargetList | None = None  # the list to add to when none is named
+    lists: list[dict[str, Any]] = field(default_factory=list)
     # locale -> (item name, category number) pairs suggested by FamilyWall
     suggestions: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
     tasks: _Synced = field(default_factory=lambda: _Synced("tasksync"))
@@ -188,6 +189,7 @@ def reset() -> None:
     while not _state.idle.empty():
         _state.idle.get()[1].close()
     _state.target_list = None
+    _state.lists = []
     _state.suggestions.clear()
     _state.tasks.clear()
     _state.categories.clear()
@@ -414,8 +416,37 @@ def get_lists() -> list[dict[str, Any]]:
     return result if isinstance(result, list) else []
 
 
+def _as_target(chosen: dict[str, Any]) -> TargetList:
+    # The built-in list's name is internal ("SYS-CAT-SHOPPINGLIST"): never spoken.
+    name = None if chosen.get("systemId") else str(chosen.get("name", "")) or None
+    return TargetList(str(chosen["metaId"]), name, chosen.get("taskListType") == SHOPPING_LIST)
+
+
+def named_list(spoken: str) -> TargetList:
+    """The list the user named, matched like a category name.
+
+    Unlike a category, an unknown list is never created, and one of several that
+    match is never picked: in the wrong list, the family wouldn't see the item.
+    Built-in lists can't be named, as FamilyWall only gives their internal names.
+    """
+
+    def called() -> list[dict[str, Any]]:
+        names = [(str(lst.get("name") or ""), lst) for lst in _state.lists if not lst.get("systemId")]
+        return categories.matches(spoken, names)
+
+    found = called()
+    if not found:  # nothing downloaded yet, or the list may be newer than that
+        _state.lists = get_lists()
+        found = called()
+    if not found:
+        raise ListNotFound(spoken)
+    if len(found) > 1:
+        raise ListAmbiguous(spoken)
+    return _as_target(found[0])
+
+
 def resolve_list() -> TargetList:
-    """Return the list to add to.
+    """Return the list to add to when the user names none.
 
     The list named FW_LIST_NAME. If it is not set, the family's built-in shopping
     list (the one with a systemId), or failing that the first shopping list.
@@ -423,7 +454,7 @@ def resolve_list() -> TargetList:
     if _state.target_list:
         return _state.target_list
 
-    lists = get_lists()
+    lists = _state.lists = get_lists()
     wanted = env("FW_LIST_NAME").strip()
     if wanted:
         named = [lst for lst in lists if str(lst.get("name", "")).strip().lower() == wanted.lower()]
@@ -436,9 +467,7 @@ def resolve_list() -> TargetList:
     if not chosen:
         raise ListNotFound(wanted)
 
-    # The built-in list's name is internal ("SYS-CAT-SHOPPINGLIST"): never spoken.
-    name = None if chosen.get("systemId") else str(chosen.get("name", "")) or None
-    _state.target_list = TargetList(str(chosen["metaId"]), name, chosen.get("taskListType") == SHOPPING_LIST)
+    _state.target_list = _as_target(chosen)
     return _state.target_list
 
 
@@ -629,8 +658,12 @@ def create_category(name: str, list_id: str, locale: str) -> Category:
     return Category(str(result["metaId"]), str(result.get("name") or name))
 
 
-def add_items(items: list[str], locale: str, category: str | None = None) -> AddResult:
+def add_items(
+    items: list[str], locale: str, category: str | None = None, list_name: str | None = None
+) -> AddResult:
     """Add the items one by one, and say where they went.
+
+    They go to the list that best matches `list_name`, or to resolve_list() without it.
 
     An item still to buy in the list is not added again. Only the same name
     counts, ignoring case, accents and punctuation: a looser match could take
@@ -648,7 +681,7 @@ def add_items(items: list[str], locale: str, category: str | None = None) -> Add
             for _ in range(PARALLEL - _state.idle.qsize()):
                 pool.submit(_open_ahead)
         _session()
-        target = pool.submit(resolve_list)
+        target = pool.submit(named_list, list_name) if list_name else pool.submit(resolve_list)
         tasks = pool.submit(_known_tasks)
         known = pool.submit(get_categories, locale)
         suggested = pool.submit(lambda: [] if category else _suggestions(locale))

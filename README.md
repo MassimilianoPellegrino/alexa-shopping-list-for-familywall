@@ -101,6 +101,11 @@ sequenceDiagram
   categories (*"cleaning"* → *Household*, *"drinks"* → *Beverages*). Only when
   nothing matches is a new category created, and Alexa says so (*"in the new Gifts
   category"*).
+- **Lists by voice.** *"add candles to the party list"* (*"aggiungi candele alla lista
+  festa"*) picks another list for that request. The spoken name is matched with the
+  same rules as a category, but an unknown list is never created, and if several fit,
+  nothing is added: in the wrong list, the family wouldn't see the item. The word
+  *list* (*lista*) is needed.
 - **One sentence or a conversation.** *"Alexa, ask family wall to add milk"* or
   *"Alexa, open family wall and add milk"* (*"Alexa, avvia family wall e
   aggiungi latte"*) adds and ends. The confirmation names Family Wall: one that
@@ -333,7 +338,7 @@ template they come from its parameters, except `FW_BASE_URL`, which it leaves un
 | `FW_EMAIL`, `FW_PASSWORD` | FamilyWall credentials (required) |
 | `ALEXA_SKILL_ID` | accept requests from this skill only (required) |
 | `ALEXA_USER_IDS` | accept requests from these Alexa users only, comma separated (required) |
-| `FW_LIST_NAME` | exact name of the list, whatever the capitals; default: the built-in shopping list. If no list, or more than one, has that name, nothing is added and Alexa says why |
+| `FW_LIST_NAME` | exact name of the list to use when the sentence names none, whatever the capitals; default: the built-in shopping list. If no list, or more than one, has that name, nothing is added and Alexa says why |
 | `FW_SPLIT_AND` | `true` (default): "milk and bread" becomes two items |
 | `FW_BASE_URL` | FamilyWall API address; default `https://api.familywall.com` |
 
@@ -419,6 +424,8 @@ FamilyWall password in plain text: see [Security](#security).
   (*"ask family wall…"*, *"open family wall and…"*, *"chiedi a family wall…"*,
   *"avvia family wall e…"*) or open it first.
 - **One-way.** The skill adds items; it does not read the list or remove items.
+- **FamilyWall's own to-do list can't be named.** FamilyWall gives its built-in lists
+  internal names, so only the lists the family created can be picked by voice.
 - **Categories are for shopping lists.** On a list of another type items are added
   without a category.
 

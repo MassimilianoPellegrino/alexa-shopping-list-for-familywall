@@ -20,6 +20,7 @@ see scripts/pull_env.py):
   python src/lambda_function.py categories [LOCALE]
   python src/lambda_function.py add "milk, bread and eggs" [LOCALE]
   python src/lambda_function.py add "soap to the household category"
+  python src/lambda_function.py add "candles to the party list"
   python src/lambda_function.py add "latte, pane e uova" it-IT
   python src/lambda_function.py move "soap" "household" [LOCALE]
   python src/lambda_function.py rename "soap" "Hand soap"
@@ -92,9 +93,9 @@ def main(argv: list[str]) -> int:
         return 0
     if command == "add" and len(argv) > 1:
         locale = argv[2] if len(argv) > 2 else DEFAULT_LOCALE
-        items, category = parse_request(argv[1], for_locale(locale))
-        print("Items:", items, "| category:", category)
-        result = familywall.add_items(items, familywall_locale(locale), category=category)
+        items, category, list_name = parse_request(argv[1], for_locale(locale))
+        print("Items:", items, "| category:", category, "| list:", list_name)
+        result = familywall.add_items(items, familywall_locale(locale), category, list_name)
         print("Added to '%s': %s" % (result.list_name or "the shopping list", result.added))
         if result.already_there:
             print("Already in the list:", result.already_there)

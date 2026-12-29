@@ -17,7 +17,8 @@ DEFAULT_LOCALE = "en-US"
 class Language:
     code: str  # "en", "it": also FamilyWall's category language
     conjunction: str  # splits items ("milk and bread") and joins them back
-    trailing: re.Pattern[str]  # a trailing "to the shopping list", to drop
+    trailing: re.Pattern[str]  # a trailing "to the shopping list", to drop: the default list
+    named_list: re.Pattern[str]  # groups: items, name (and before, for "the X list")
     category: re.Pattern[str]  # groups: items, name (and before, for "the X category")
     article: re.Pattern[str]  # a leading "the", "a", "il", "una"..., dropped from each item
     affirmation: re.Pattern[str]  # a leading "yes", "ok", "sì"..., dropped from what was said
@@ -33,7 +34,7 @@ class Language:
     login_failed: str
     partly_added: str
     not_added: str
-    list_not_found: str  # no list has the name in FW_LIST_NAME
+    list_not_found: str  # no list has the name said, or the one in FW_LIST_NAME
     list_ambiguous: str  # several lists have it
     no_list: str  # no name is set, and the family has no shopping list
     added: str
@@ -59,7 +60,17 @@ ENGLISH = Language(
     # "to the shopping list", "on my list", "to my grocery list"...
     trailing=re.compile(
         r"(?:^|\s+)(?:to|on|onto|in)\s+(?:my\s+|the\s+)?"
-        r"(?:(?:shopping|grocery)\s+list|list|shopping)\s*$",
+        r"(?:(?:family\s*wall\s+)?(?:(?:shopping|grocery)\s+)?list(?:\s+on\s+family\s*wall)?|shopping)\s*$",
+        re.IGNORECASE,
+    ),
+    # "... to the party list", "... on my party shopping list", "... to the list called party".
+    # "the" or "my" is needed before the name: "to do" in "to the to do list" is not
+    # where the list starts.
+    named_list=re.compile(
+        r"^(?P<items>.*)(?:^|\s+)(?:to|on|onto|in)\s+(?:my|our|the)\s+"
+        r"(?:list\s+(?:called\s+|named\s+)?(?P<name>.+?)"
+        r"|(?P<before>.+?)(?:\s+(?:shopping|grocery))?\s+list)"
+        r"(?:\s+on\s+family\s*wall)?\s*$",
         re.IGNORECASE,
     ),
     # "... to the dairy category", "... in category dairy", "... under the category home".
@@ -117,7 +128,15 @@ ITALIAN = Language(
     # "to the shopping list": "alla lista della spesa", "nella mia lista", "in spesa"...
     # Also when it is all that was said, so it never becomes an item itself.
     trailing=re.compile(
-        r"(?:^|\s+)(?:alla|nella|sulla|in)\s+(?:mia\s+)?(?:lista(?:\s+della\s+spesa)?|spesa)\s*$",
+        r"(?:^|\s+)(?:alla|nella|sulla|in)\s+(?:mia\s+)?"
+        r"(?:lista(?:\s+(?:della\s+spesa|(?:degli\s+)?acquisti))?|spesa)(?:\s+di\s+family\s*wall)?\s*$",
+        re.IGNORECASE,
+    ),
+    # "... to the party list": "... alla lista festa", "... nella mia lista della spesa festa".
+    # Not when "e" (and) follows: "latte in lista e pane" is milk and bread.
+    named_list=re.compile(
+        r"^(?P<items>.*)(?:^|\s+)(?:alla|nella|sulla|in)\s+(?:mia\s+|nostra\s+)?"
+        r"lista\s+(?!e\s)(?:della\s+spesa\s+)?(?P<name>.+?)(?:\s+di\s+family\s*wall)?\s*$",
         re.IGNORECASE,
     ),
     # "... to the dairy category": "... nella categoria latticini", "... in categoria casa",

@@ -1,9 +1,16 @@
-"""Turn what the user said into items and a category, and items back into a sentence."""
+"""Turn what the user said into items, a category and a list, and items back into a sentence."""
 
 import re
+from typing import NamedTuple
 
 from app.config import env
 from app.languages import Language
+
+
+class Request(NamedTuple):
+    items: list[str]
+    category: str | None = None  # None when the user named none
+    list_name: str | None = None  # likewise
 
 
 def _strip_courtesy(text: str, lang: Language) -> str:
@@ -24,19 +31,30 @@ def _capitalize(text: str) -> str:
     return text[0].upper() + text[1:] if text else text
 
 
-def parse_request(raw: str | None, lang: Language) -> tuple[list[str], str | None]:
-    """Split "milk and butter to the dairy category" into the items and the category.
+def _name(match: re.Match[str] | None, lang: Language) -> str | None:
+    """The category or list name in a match, if there is one."""
+    if not match:
+        return None
+    name = match.group("name") or match.groupdict().get("before") or ""
+    return _capitalize(_strip_list(name, lang).strip(" .")) or None
 
-    The category is None when the user named none.
+
+def parse_request(raw: str | None, lang: Language) -> Request:
+    """Split "milk and butter to the dairy category on the party list" into its parts.
+
+    The category and the list may come in any order.
     """
     text = lang.affirmation.sub("", _strip_list(raw or "", lang), count=1)
-    category: str | None = None
-    match = lang.category.match(text)
-    if match:
-        name = match.group("name") or match.groupdict().get("before") or ""
-        category = _capitalize(_strip_list(name, lang).strip(" .")) or None
-        text = match.group("items")
-    return parse_items(text, lang), category
+    category = lang.category.match(text)
+    named_list = lang.named_list.match(text)
+    # The one said last is taken off first, or its words would end up in the other's name
+    if category and (not named_list or category.end("items") > named_list.end("items")):
+        named_list = lang.named_list.match(_strip_list(category.group("items"), lang))
+        text = (named_list or category).group("items")
+    elif named_list:
+        category = lang.category.match(_strip_list(named_list.group("items"), lang))
+        text = (category or named_list).group("items")
+    return Request(parse_items(text, lang), _name(category, lang), _name(named_list, lang))
 
 
 def parse_items(raw: str | None, lang: Language) -> list[str]:
