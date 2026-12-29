@@ -95,15 +95,16 @@ def _also_there(items: list[str], lang: Language) -> str:
     return " " + lang.also_there[len(items) > 1].format(items=join_items(items, lang)) if items else ""
 
 
-def _outcome(result: familywall.AddResult, lang: Language) -> str:
+def _outcome(result: familywall.AddResult, lang: Language, conversation: bool) -> str:
     """What was added and where, and what was already in the list."""
     name = None if result.list_name is None else say_name(result.list_name, lang)
+    single_sentence = not conversation
     if not result.added:
-        where = lang.in_shopping_list if name is None else lang.in_named_list.format(name=name)
+        where = (lang.in_shopping_list if name is None else lang.in_named_list)[single_sentence]
         template = lang.already_there[len(result.already_there) > 1]
-        return template.format(items=join_items(result.already_there, lang), where=where)
+        return template.format(items=join_items(result.already_there, lang), where=where.format(name=name))
 
-    where = lang.to_shopping_list if name is None else lang.to_named_list.format(name=name)
+    where = (lang.to_shopping_list if name is None else lang.to_named_list)[single_sentence].format(name=name)
     added = join_items(result.added, lang)
     if result.category is None:
         text = lang.added.format(items=added, where=where)
@@ -132,7 +133,7 @@ def _handle_add(intent: dict[str, Any], locale: str | None, lang: Language, conv
             text = lang.not_added.format(items=join_items(failed, lang))
         return reply(text + _also_there(exc.already_there, lang))
 
-    return _done(_outcome(result, lang), lang, conversation)
+    return _done(_outcome(result, lang, conversation), lang, conversation)
 
 
 def handle(event: Event) -> Response:
