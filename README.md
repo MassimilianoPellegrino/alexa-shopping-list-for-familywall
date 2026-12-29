@@ -13,7 +13,7 @@ You say *"Alexa, ask family wall to add milk, bread and eggs"* to an Echo, and a
 few moments later **Milk**, **Bread** and **Eggs** appear as three separate items
 in the family's shared shopping list, on every phone, each in its aisle category
 (*Dairy & Eggs*, *Bakery*...). Alexa confirms with *"I added Milk, Bread and Eggs
-to the shopping list."*
+to the Family Wall shopping list."*
 
 The skill speaks English and Italian (*"Alexa, chiedi a family wall di aggiungere
 latte e pane"*); the code and the docs are in English. It is
@@ -50,7 +50,7 @@ sequenceDiagram
     loop each item not in the list yet
         Lambda->>FW: create task, in its usual or suggested category
     end
-    Lambda-->>Alexa: "I added Milk and Bread to the shopping list."
+    Lambda-->>Alexa: "I added Milk and Bread to the Family Wall shopping list."
     Alexa-->>User: spoken reply
 ```
 
@@ -80,9 +80,9 @@ sequenceDiagram
   *"milk, please"* (*"latte, grazie"*) adds just *Milk*. Splitting on *and* / *e* can be
   turned off for items like *"salt and pepper"*.
 - **No duplicates.** An item still to buy is not added again, and Alexa says so:
-  *"I added Bread to the shopping list. You already had Milk on the list."* Only the
-  same name counts, whatever the capitals and accents. Once ticked off, an item can
-  be added again.
+  *"I added Bread to the Family Wall shopping list. You already had Milk on the
+  list."* Only the same name counts, whatever the capitals and accents. Once ticked
+  off, an item can be added again.
 - **The family's real shopping list.** By default items go to FamilyWall's built-in
   shopping list, not just to whichever shopping list comes first.
 - **Automatic categories.** Each item goes to the category FamilyWall's own app
@@ -102,13 +102,15 @@ sequenceDiagram
   nothing matches is a new category created, and Alexa says so (*"in the new Gifts
   category"*).
 - **One sentence or a conversation.** *"Alexa, ask family wall to add milk"* or
-  *"Alexa, open family wall and add milk"* (*"Alexa, avvia family wall e aggiungi
-  latte"*) adds and ends. With several items, say *and* (*e*) clearly: if Alexa
-  misses it, two items arrive as one. *"Alexa, open family wall"* opens a
-  conversation: after each addition Alexa asks *"Anything else?"* (*"Vuoi
-  aggiungere altro?"*) and keeps listening, so the next *"add bread"* needs
-  neither *Alexa* nor the skill's name, until the user says *no* or *stop*.
-  Answering *"yes, add bread"* (*"sì, aggiungi pane"*) adds the bread at once.
+  *"Alexa, open family wall and add milk"* (*"Alexa, avvia family wall e
+  aggiungi latte"*) adds and ends. The confirmation names Family Wall: one that
+  doesn't comes from Alexa's own shopping list. With several items, say *and*
+  (*e*) clearly: if Alexa misses it, two items arrive as one. *"Alexa, open
+  family wall"* opens a conversation: after each addition Alexa asks *"Anything
+  else?"* (*"Vuoi aggiungere altro?"*) and keeps listening, so the next *"add
+  bread"* needs neither *Alexa* nor the skill's name, until the user says *no*
+  or *stop*. Answering *"yes, add bread"* (*"sì, aggiungi pane"*) adds the bread
+  at once.
 - **Honest replies.** Wrong credentials, FamilyWall being down and partial failures
   each get their own spoken message (*"I only added Milk, then Family Wall returned
   an error."*).
